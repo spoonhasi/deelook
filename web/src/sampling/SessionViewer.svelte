@@ -1,7 +1,7 @@
 <script lang="ts">
   // A recorded session drawn from the database: all of it, or a zoomed
   // range. Trigger marks are listed; clicking one zooms to it.
-  import { api, type ChannelConfig, type SessionInfo, type View } from './api'
+  import { api, isPmc, pmcStaleUs, type ChannelConfig, type SessionInfo, type View } from './api'
   import BitChart from './BitChart.svelte'
   import LiveChart from './LiveChart.svelte'
   import { trgText } from './trigger'
@@ -48,6 +48,10 @@
     void load(from, from + span)
   }
   const s = (us: number) => (us / 1e6).toFixed(us < 10e6 ? 3 : 1)
+  // the PMC channels' first 8 ms of an extended sampling without a PMC
+  // bookmark may be the previous sampling's values: kept, and tinted
+  const staleUs = $derived(pmcStaleUs(session.config))
+  const staleOf = (i: number) => (isPmc(session.config.channels[i]?.kind) ? staleUs : 0)
 </script>
 
 <section class="card viewer">
@@ -67,12 +71,18 @@
     <div class="charts">
       {#each view.channels as ch, i (i)}
         {#if ch.kind === 'pmcbit'}
-          <BitChart {ch} events={view.events} />
+          <BitChart {ch} events={view.events} staleUs={staleOf(i)} />
         {:else}
-          <LiveChart {ch} unit={unitOf(session.config.channels[i])} events={view.events} />
+          <LiveChart {ch} unit={unitOf(session.config.channels[i])} events={view.events} staleUs={staleOf(i)} />
         {/if}
       {/each}
     </div>
+    {#if staleUs && view.fromUs < staleUs}
+      <p class="hint stale-note">
+        <span class="swatch"></span>PMC 신호 책갈피 없이 시작한 확장 수집이라, PMC 채널의 처음 {staleUs / 1000} ms는 앞 수집의 값일 수
+        있습니다 (받은 그대로 저장). 책갈피를 걸면 생기지 않습니다.
+      </p>
+    {/if}
     {#if view.events.length}
       <h3>책갈피 <small>이 구간</small></h3>
       <ul class="events">
@@ -169,6 +179,19 @@
   .hint {
     color: var(--text-secondary);
     font-size: 12px;
+  }
+  .stale-note {
+    margin: 6px 0 0;
+  }
+  .swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+    vertical-align: -1px;
+    background: var(--mark);
+    opacity: 0.4;
+    border-radius: 2px;
   }
   .error {
     color: #ff8a80;

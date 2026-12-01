@@ -24,6 +24,7 @@
     type Status,
     type TypedKind,
     type Types,
+    pmcStaleUs,
   } from './api'
   import BitChart from './BitChart.svelte'
   import LiveChart from './LiveChart.svelte'
@@ -269,6 +270,9 @@
       channels: f.channels.map((c) => ({ ...c, label: labelOf(c) })),
     }
   }
+
+  /** Extended with PMC channels and no PMC bookmark: the first 8 ms of the PMC channels may be the last sampling's. */
+  const pmcStale = $derived(pmcStaleUs(toConfig()) > 0)
 
   function fromConfig(c?: Config) {
     if (!c?.channels?.length) {
@@ -990,6 +994,24 @@
         {/if}
         <button type="button" class="link" onclick={bookmarkExample} disabled={locked || !ext}
           title="PMC가 0.5초마다 저절로 바꾸는 신호: 기계를 건드리지 않고 책갈피 시험">예: R9091.6</button>
+        <!-- in this row, so the warning does not move the page -->
+        {#if pmcStale}
+          <HelpButton title="PMC 채널의 처음 8 ms" label="⚠ PMC 처음 8 ms" warn>
+            <p>
+              PMC 신호 책갈피 없이 확장 수집을 시작하면, PMC 채널의 <b>처음 8 ms</b>(1 ms면 8점, 0.25 ms면 32점)에
+              <b>앞 수집에서 같은 자리(io)가 받은 값</b>이 남아 옵니다. 앞에서 쓰지 않은 자리는 0입니다. 연구소 31i와 31i-B5에서
+              1 ms·0.25 ms 모두 같았습니다(2026-12-01).
+            </p>
+            <p>
+              <b>PMC 신호 책갈피를 걸면</b> 처음부터 바른 값이 옵니다. 바뀌지 않는 신호를 걸어도 되고, 그러면 책갈피는 남지
+              않습니다.
+            </p>
+            <p>
+              deelook은 받은 값을 그대로 저장합니다(FANUC이 주는 그대로 보여 주려고). 세션 보기의 PMC 차트에는 그 8 ms가
+              옅게 칠해져 나옵니다.
+            </p>
+          </HelpButton>
+        {/if}
       </div>
 
       <ol class="channels">
@@ -1075,7 +1097,9 @@
             {#each calls as [fn, what], i (i)}<li><code>{fn}</code> {what}</li>{/each}
           </ol>
           <p class="hint">
-            설정 전에 남아 있는 세션을 정리하려고 cnc_sdtcancelsmpl{ext ? ', cnc_sdtendsmpl2' : ''}, cnc_sdtclrchnl도 부릅니다.
+            {ext ? '설정 전에 남은 확장 세션을 닫으려고 cnc_sdtendsmpl2를 먼저 부릅니다. ' : ''}채널 설정은 먼저 한 번 불러 봅니다:
+            다른 연결이 샘플링 중이면 거절되고(그 샘플링은 건드리지 않음), 받아들여지면 cnc_sdtclrchnl로 남은 설정을 지우고 다시 설정합니다.
+            끝날 때는 설정한 채널을 cnc_sdtclrchnl로 지웁니다. cnc_sdtclrchnl은 다른 연결의 샘플링을 끊고 cnc_sdtcancelsmpl도 같은 프로세스 안에서는 끊으므로, 둘 다 정리에 쓰지 않습니다.
             실제로 부른 기록과 결과는 오른쪽 상태 칸의 "FOCAS2 호출 기록"에 있습니다.
           </p>
         </HelpButton>
@@ -1091,7 +1115,7 @@
 
 
       <h3>현재값 한 번 읽기 <small>cnc_sdtread1shot</small></h3>
-      <p class="hint">수집 없이 위 채널(서보·주축만)의 지금 값을 읽습니다: 연결 → cnc_sdtsetchnl → cnc_sdtread1shot → cnc_sdtclrchnl → 해제.</p>
+      <p class="hint">수집 없이 위 채널(서보·주축만)의 지금 값을 읽습니다: 연결 → cnc_sdtsetchnl(다른 연결이 샘플링 중이면 여기서 거절) → cnc_sdtclrchnl → cnc_sdtsetchnl → cnc_sdtread1shot → cnc_sdtclrchnl → 해제.</p>
       <div class="row">
         <button onclick={readOnce} disabled={active || busy || shotBusy || !shotChannels.length || !!machine?.error || !libOk}>읽기</button>
         <label class="opt"><input type="checkbox" bind:checked={shotRepeat} disabled={active || busy || !shotChannels.length} />1초마다</label>

@@ -15,7 +15,7 @@ import (
 const (
 	readEvery  = 20 * time.Millisecond  // cnc_sdtreadsmpl(2) interval when a call returns at once
 	flushEvery = 500 * time.Millisecond // database write interval
-	readPoints = 8192                   // buffer per channel and read (multiple of 8)
+	readPoints = 8192                   // datanum of a read (multiple of 8): 4 words of buffer each per channel
 	liveWindow = 4 * time.Second        // kept in memory for the live view
 	diskEvery  = 5 * time.Second        // free disk space check interval
 	maxCalls   = 40                     // FOCAS calls kept for the browser
@@ -153,27 +153,44 @@ func (r *run) loop() {
 	for i := range order {
 		order[i] = i
 	}
-	// a session left by a process that died keeps the CNC's sampler busy
-	// ("sampling already started"; after a failed cnc_sdtreadsmpl2 even new
-	// connections fail): close whatever is there before setting up
-	r.cleanup("cnc_sdtcancelsmpl", h.Cancel)
+	// a panic from here on must not leave the CNC sampling: an extended
+	// sampling a connection left without cnc_sdtendsmpl2 stays stuck on a
+	// real 31i until the CNC is switched off. (No r.call: the panic may
+	// have come with r.mu held.)
+	defer func() {
+		if p := recover(); p != nil {
+			if ext {
+				if h.End2() != nil {
+					_ = h.Cancel()
+				}
+			} else {
+				_ = h.Cancel()
+			}
+			_ = h.ClearChannels()
+			panic(p)
+		}
+	}()
+
+	// an extended session left by a connection that died keeps the CNC's
+	// sampler busy; cnc_sdtendsmpl2 from here closes it on NC Guide (not
+	// on a real 31i) and is refused by another connection's live sampling
 	if ext {
 		r.cleanup("cnc_sdtendsmpl2", h.End2)
 	}
-	r.cleanup("cnc_sdtclrchnl", h.ClearChannels)
-
 	if ext {
 		var chs []focas.Channel2
 		chs, order, err = r.cfg.focasChannels2()
 		if err == nil {
-			err = r.call("cnc_sdtsetchnl2", func() error { return h.SetChannels2(chs, r.cfg.cncPoints()) })
+			err = r.claim("cnc_sdtsetchnl2", func() error { return h.SetChannels2(chs, r.cfg.cncPoints()) }, h.ClearChannels)
 			if focas.Is(err, focas.EW_VERSION) {
 				err = fmt.Errorf("%w: this CNC does not support one of the channels (PMC byte/word channels need a 30i-B with newer software)", err)
 			}
 		}
 		if err == nil {
 			cond, trg := r.cfg.trigger()
-			err = r.call("cnc_sdtstartsmpl2", func() error { return h.Start2(r.cfg.path(), cond, trg) })
+			if err = r.call("cnc_sdtstartsmpl2", func() error { return h.Start2(r.cfg.path(), cond, trg) }); err != nil {
+				_ = r.call("cnc_sdtclrchnl", h.ClearChannels) // the channels just set
+			}
 		}
 		if err != nil {
 			r.fail(err)
@@ -181,9 +198,11 @@ func (r *run) loop() {
 		}
 	} else {
 		chs := r.cfg.focasChannels()
-		err := r.call("cnc_sdtsetchnl", func() error { return h.SetChannels(chs, r.cfg.points()) })
+		err := r.claim("cnc_sdtsetchnl", func() error { return h.SetChannels(chs, r.cfg.points()) }, h.ClearChannels)
 		if err == nil {
-			err = r.call("cnc_sdtstartsmpl", func() error { return h.Start(r.cfg.path(), int32(r.cfg.StartSeq)) })
+			if err = r.call("cnc_sdtstartsmpl", func() error { return h.Start(r.cfg.path(), int32(r.cfg.StartSeq)) }); err != nil {
+				_ = r.call("cnc_sdtclrchnl", h.ClearChannels) // the channels just set
+			}
 		}
 		if err != nil {
 			r.fail(err)
@@ -213,13 +232,23 @@ func (r *run) loop() {
 	var writeErr error
 	writeFailed := make(chan error, 1) // the loop stops at once: reading on would only lose data
 	writerDone := make(chan struct{})
+	// a panic in a write is a failed write, which stops the loop in good
+	// order (cnc_sdtendsmpl2), rather than the end of the process
+	add := func(b batch) (err error) {
+		defer func() {
+			if p := recover(); p != nil {
+				err = fmt.Errorf("panic: %v", p)
+			}
+		}()
+		return r.store.Add(id, b.chunks, b.events)
+	}
 	go func() {
 		defer close(writerDone)
 		for b := range batches {
 			if writeErr != nil {
 				continue // drained, not written
 			}
-			if err := r.store.Add(id, b.chunks, b.events); err != nil {
+			if err := add(b); err != nil {
 				writeErr = err
 				writeFailed <- err
 				log.Printf("sampling session %d: write: %v", id, err)
@@ -384,7 +413,8 @@ func (r *run) loop() {
 // basic sampling, cnc_sdtcancelsmpl to stop one early. An extended one
 // always wants cnc_sdtendsmpl2, which also stops it early (also after a
 // failed read, or the CNC's sampler stays stuck); cnc_sdtcancelsmpl only
-// if that fails.
+// if that fails. Then the channels this connection set are cleared, so
+// none are left for the next setup.
 func (r *run) closeSampling(h *focas.Handle, finished bool) {
 	switch {
 	case r.cfg.extended():
@@ -396,6 +426,40 @@ func (r *run) closeSampling(h *focas.Handle, finished bool) {
 	default:
 		_ = r.call("cnc_sdtcancelsmpl", h.Cancel)
 	}
+	_ = r.call("cnc_sdtclrchnl", h.ClearChannels)
+}
+
+// claim sets the sampling channels with set (cnc_sdtsetchnl or
+// cnc_sdtsetchnl2, named fn) where no other connection samples the CNC,
+// and touches nothing else first. Measured on a 31i (2026-12-01), while
+// another connection samples (basic): cnc_sdtclrchnl cuts its data
+// although it answers EW_REJECT, from this process or another;
+// cnc_sdtcancelsmpl cancels its sampling from another handle in the same
+// process (it is refused from another process); cnc_sdtsetchnl,
+// cnc_sdtsetchnl2 and cnc_sdtendsmpl2 are refused (EW_REJECT) without
+// touching it, a basic or an extended one (another process's). So set goes
+// first: refused, another connection samples; taken, nobody does, and the
+// channels are cleared and set again, since channels left set by a
+// connection that died are not replaced by a setchnl of another number of
+// channels (it answers EW_OK, but the reads then hang or crash the
+// process). The channels set are this connection's, to clear when it is
+// done. Two connections starting together: the CNC answers the one whose
+// setchnl lands while the other sets up EW_BUSY (6 of 6 near-simultaneous
+// starts against another program: one started, one was refused).
+func (r *run) claim(fn string, set, clear func() error) error {
+	err := r.call(fn, set)
+	switch {
+	case focas.Is(err, focas.EW_REJECT):
+		return fmt.Errorf("%w: another connection is sampling this CNC, or left its sampling running (deelook does not cut another's sampling short)", err)
+	case focas.Is(err, focas.EW_BUSY):
+		return fmt.Errorf("%w: another connection is setting up sampling on this CNC (try again once it has started or given up)", err)
+	case err != nil:
+		return err
+	}
+	if err := r.call("cnc_sdtclrchnl", clear); err != nil {
+		return err
+	}
+	return r.call(fn, set)
 }
 
 func (r *run) fail(err error) {

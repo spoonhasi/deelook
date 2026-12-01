@@ -152,6 +152,8 @@ func TestFeatures(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h.Free()
+	// a clean start, which deelook itself does not do: this cancels and cuts
+	// whatever samples the CNC, another program's sampling too (case others)
 	_, _ = h.Cancel(), h.ClearChannels()
 	tcmd := []Channel{{Type: 3, ChNo: 1, Axis: 1}, {Type: 1, ChNo: 2, Axis: -1}}
 
@@ -190,6 +192,170 @@ func TestFeatures(t *testing.T) {
 		}
 		el := time.Since(began).Seconds()
 		t.Logf("5 s: %v points, %.0f/s per channel", total, float64(total[0])/el)
+	case "datanum":
+		// how many words one cnc_sdtreadsmpl call gives each channel for a
+		// datanum, 0.25 ms servo + 1 ms spindle, into buffers far larger than
+		// any of them (measured: datanum/2 points a channel, so 2*datanum
+		// words at 0.25 ms; never past the count returned)
+		chs := []Channel{{Type: 3, ChNo: 1, Axis: 1, Shift: 2 << 8}, {Type: 1, ChNo: 2, Axis: -1}}
+		if err := h.SetChannels(chs, Unlimited); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.Start(1, 0); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { t.Logf("cancel %v", h.Cancel()) }()
+		r := h.NewReader(len(chs), 8192)
+		defer r.Close()
+		for _, d := range []int32{8, 64, 256, 1024, 8192} {
+			time.Sleep(100 * time.Millisecond)
+			for c := range r.Data {
+				for k := range r.Data[c] {
+					r.Data[c][k] = 0xA5A5
+				}
+			}
+			r.datanum = d
+			if _, err := r.Read(); err != nil {
+				t.Fatal(err)
+			}
+			written := make([]int, len(chs)) // up to the last word not left as 0xA5A5
+			for c := range r.Data {
+				for k := len(r.Data[c]) - 1; k >= 0; k-- {
+					if r.Data[c][k] != 0xA5A5 {
+						written[c] = k + 1
+						break
+					}
+				}
+			}
+			t.Logf("datanum %4d: counts %v, written up to %v", d, r.Counts, written)
+			if r.Counts[0] > 4*d {
+				t.Errorf("datanum %d: %d words at 0.25 ms, more than 4 a point", d, r.Counts[0])
+			}
+		}
+	case "others":
+		// what a call from another connection B does to A's basic sampling
+		// (servo 1 ms). FOCAS_STEP=setchnl, clrchnl, end2 or cancel: B's call
+		// while A samples, A reading before and after. FOCAS_STEP=over: A
+		// leaves 3 channels set and B sets 1 over them without clearing,
+		// B's read given room for 3. Basic only: an extended sampling cut
+		// this way can stay stuck on a real CNC until it is switched off.
+		type job struct {
+			f    func(*Handle)
+			done chan struct{}
+		}
+		jobs, ready := make(chan job), make(chan error, 1)
+		go func() {
+			runtime.LockOSThread() // B's handle lives on its own thread
+			hb, err := lib.Connect(host, uint16(port), 10*time.Second)
+			ready <- err
+			if err != nil {
+				return
+			}
+			defer hb.Free()
+			for j := range jobs {
+				j.f(hb)
+				close(j.done)
+			}
+		}()
+		if err := <-ready; err != nil {
+			t.Fatalf("B: %v", err)
+		}
+		defer close(jobs)
+		onB := func(f func(*Handle)) {
+			j := job{f, make(chan struct{})}
+			jobs <- j
+			<-j.done
+		}
+		one := []Channel{{Type: 1, ChNo: 1, Axis: -1}}
+		step := os.Getenv("FOCAS_STEP")
+		if step == "clearfirst" {
+			// as over, but B clears once its setchnl shows nobody samples
+			t.Logf("A setchnl 3: %v", h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}, {Type: 0, ChNo: 2, Axis: 1}, {Type: 1, ChNo: 3, Axis: -1}}, Unlimited))
+			onB(func(hb *Handle) {
+				t.Logf("B setchnl 1 over A's 3: %v", hb.SetChannels(one, Unlimited))
+				t.Logf("B clrchnl: %v", hb.ClearChannels())
+				t.Logf("B setchnl 1 again: %v", hb.SetChannels(one, Unlimited))
+				t.Logf("B start: %v", hb.Start(1, 0))
+				rb := hb.NewReader(3, 1024) // room for 3 channels, though B set 1
+				defer rb.Close()
+				for k := range rb.Counts {
+					rb.Counts[k] = -99
+				}
+				time.Sleep(300 * time.Millisecond)
+				stat, err := rb.Read()
+				t.Logf("B read: stat=%d counts=%v err=%v", stat, rb.Counts, err)
+				t.Logf("B cancel: %v, B clrchnl: %v", hb.Cancel(), hb.ClearChannels())
+			})
+			return
+		}
+		if step == "over" {
+			t.Logf("A setchnl 3: %v", h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}, {Type: 0, ChNo: 2, Axis: 1}, {Type: 1, ChNo: 3, Axis: -1}}, Unlimited))
+			onB(func(hb *Handle) {
+				t.Logf("B setchnl 1 over A's 3: %v", hb.SetChannels(one, Unlimited))
+				t.Logf("B start: %v", hb.Start(1, 0))
+				rb := hb.NewReader(3, 1024) // room for 3 channels, though B set 1
+				defer rb.Close()
+				for k := range rb.Counts {
+					rb.Counts[k] = -99
+				}
+				time.Sleep(300 * time.Millisecond)
+				stat, err := rb.Read()
+				t.Logf("B read: stat=%d counts=%v err=%v", stat, rb.Counts, err)
+				t.Logf("B cancel: %v, B clrchnl: %v", hb.Cancel(), hb.ClearChannels())
+			})
+			return
+		}
+		if err := h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}}, Unlimited); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.Start(1, 0); err != nil {
+			t.Fatal(err)
+		}
+		r := h.NewReader(1, 1024)
+		defer r.Close()
+		readA := func(after string) {
+			for range 2 {
+				time.Sleep(200 * time.Millisecond)
+				stat, err := r.Read()
+				t.Logf("  A after %s: stat=%d count=%d err=%v", after, stat, r.Counts[0], err)
+			}
+		}
+		if step == "hold" {
+			// A samples for FOCAS_HOLD seconds (default 10), to see what a
+			// deelook trying to start meanwhile does to it
+			began := time.Now()
+			total, zero := 0, 0
+			for time.Since(began) < time.Duration(envInt("FOCAS_HOLD", 10))*time.Second {
+				time.Sleep(100 * time.Millisecond)
+				stat, err := r.Read()
+				if err != nil {
+					t.Fatalf("A read at %v: stat=%d err=%v (after %d samples)", time.Since(began).Round(time.Millisecond), stat, err, total)
+				}
+				total += int(r.Counts[0])
+				if r.Counts[0] == 0 {
+					zero++
+				}
+			}
+			t.Logf("A held %v: %d samples, %d reads with none; cancel: %v, clrchnl: %v", time.Since(began).Round(time.Millisecond), total, zero, h.Cancel(), h.ClearChannels())
+			return
+		}
+		readA("start")
+		onB(func(hb *Handle) {
+			switch step {
+			case "setchnl":
+				t.Logf("B setchnl: %v", hb.SetChannels(one, Unlimited))
+			case "setchnl2":
+				t.Logf("B setchnl2: %v", hb.SetChannels2([]Channel2{{Type: 1, ChNo: 1, Axis: -1}}, 1000))
+			case "clrchnl":
+				t.Logf("B clrchnl: %v", hb.ClearChannels())
+			case "end2":
+				t.Logf("B end2: %v", hb.End2())
+			case "cancel":
+				t.Logf("B cancel: %v", hb.Cancel())
+			}
+		})
+		readA("B " + step)
+		t.Logf("A cancel: %v, A clrchnl: %v", h.Cancel(), h.ClearChannels())
 	case "names":
 		axes, spindles, paths, err := h.Names()
 		t.Logf("paths %d axes %q spindles %q err %v", paths, axes, spindles, err)
@@ -340,4 +506,40 @@ func envInt(name string, def int) int {
 		return v
 	}
 	return def
+}
+
+// TestOneCall makes one FOCAS_CALL (cancel, clrchnl, end2 or setchnl) on a
+// fresh connection and nothing else, no tidying first: run it from its own
+// process against another program's sampling (FOCAS_CASE=others,
+// FOCAS_STEP=hold) to see what that call does across processes; setchnl3 leaves 3 channels set.
+func TestOneCall(t *testing.T) {
+	path, host := os.Getenv("FOCAS_LIB"), os.Getenv("FOCAS_HOST")
+	port, _ := strconv.Atoi(os.Getenv("FOCAS_PORT"))
+	which := os.Getenv("FOCAS_CALL")
+	if path == "" || host == "" || port == 0 || which == "" {
+		t.Skip("set FOCAS_LIB, FOCAS_HOST, FOCAS_PORT and FOCAS_CALL")
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	lib, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := lib.Connect(host, uint16(port), 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Free()
+	switch which {
+	case "cancel":
+		t.Logf("cancel: %v", h.Cancel())
+	case "clrchnl":
+		t.Logf("clrchnl: %v", h.ClearChannels())
+	case "end2":
+		t.Logf("end2: %v", h.End2())
+	case "setchnl":
+		t.Logf("setchnl: %v", h.SetChannels([]Channel{{Type: 1, ChNo: 1, Axis: -1}}, Unlimited))
+	case "setchnl3": // leaves 3 channels set, as a connection that died would
+		t.Logf("setchnl 3, left set: %v", h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}, {Type: 0, ChNo: 2, Axis: 1}, {Type: 1, ChNo: 3, Axis: -1}}, Unlimited))
+	}
 }

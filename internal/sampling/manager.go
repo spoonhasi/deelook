@@ -147,11 +147,14 @@ func (m *Manager) Close() {
 		runs = append(runs, r)
 	}
 	m.mu.Unlock()
+	// all at once: Windows gives a closing console window about 5 s
+	var wg sync.WaitGroup
 	for _, r := range runs {
 		if r.active() {
-			_ = r.requestStop(10 * time.Second)
+			wg.Go(func() { _ = r.requestStop(10 * time.Second) })
 		}
 	}
+	wg.Wait()
 }
 
 // Status is a machine's sampling state for the browser.
@@ -333,8 +336,8 @@ func (m *Manager) ReadOnce(ctx context.Context, id string, req OneShot) (OneShot
 			return
 		}
 		chs := cfg.focasChannels()
-		r.cleanup("cnc_sdtclrchnl", h.ClearChannels)
-		err = r.call("cnc_sdtsetchnl", func() error { return h.SetChannels(chs, focas.Unlimited) })
+		// refused while another connection samples, which stays untouched
+		err = r.claim("cnc_sdtsetchnl", func() error { return h.SetChannels(chs, focas.Unlimited) }, h.ClearChannels)
 		if err == nil {
 			var data [8]uint16
 			err = r.call("cnc_sdtread1shot", func() (err error) {

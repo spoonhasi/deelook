@@ -195,6 +195,21 @@ export interface OneShotResult {
 // cnc_sdtstartsmpl2 / cnc_sdtreadsmpl2 trigger bits
 export const TRG = { seq: 1, up: 2, down: 4, ended: 0x8000 }
 
+export const isPmc = (k: Kind) => k === 'pmcbit' || k === 'pmcbyte' || k === 'pmcword'
+
+/**
+ * How long from its first sample an extended sampling's PMC channels may
+ * carry the previous sampling's values: 8 ms when it has no PMC bookmark,
+ * else 0. Measured on a 31i and a 31i-B5 (2026-12-01): without a PMC
+ * trigger the first 8 ms (8 points at 1 ms, 32 at 0.25 ms) of a PMC
+ * channel repeat what the same io slot held last time; with any PMC
+ * trigger, even one that never fires, they are right from the start.
+ * deelook keeps the data as received and marks the stretch.
+ */
+export function pmcStaleUs(c: Config): number {
+  return c.mode === 'extended' && !c.trigger?.signal && c.channels.some((ch) => isPmc(ch.kind)) ? 8000 : 0
+}
+
 async function get<T>(url: string): Promise<T> {
   const r = await fetch(url)
   if (!r.ok) throw new Error((await r.text()).trim() || `HTTP ${r.status}`)

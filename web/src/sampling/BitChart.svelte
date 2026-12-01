@@ -6,7 +6,9 @@
   import type { Event, LiveChannel } from './api'
   import { trgText } from './trigger'
 
-  let { ch, events = [] }: { ch: LiveChannel; events?: Event[] } = $props()
+  // staleUs: from the session's start, a stretch whose values may be the
+  // previous sampling's (pmcStaleUs), tinted; 0 for none
+  let { ch, events = [], staleUs = 0 }: { ch: LiveChannel; events?: Event[]; staleUs?: number } = $props()
 
   const W = 600
   const LANE = 22
@@ -39,6 +41,13 @@
       .map((e) => ({ e, i: (e.timeUs - t0) / ch.bucketUs - 0.5 }))
       .filter((m) => n > 1 && m.i >= 0 && m.i <= n - 1),
   )
+  // at least 4 px, so it shows on a whole-session view too
+  const stale = $derived.by(() => {
+    if (!staleUs || n <= 1 || t0 >= staleUs) return null
+    const xt = (t: number) => x((t - t0) / ch.bucketUs - 0.5)
+    const x0 = Math.max(PAD.l, xt(0))
+    return { x: x0, w: Math.max(4, Math.min(W - PAD.r, xt(staleUs)) - x0) }
+  })
   function move(e: PointerEvent) {
     const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect()
     const px = ((e.clientX - r.left) / r.width) * W
@@ -58,6 +67,11 @@
     <span class="unit">PMC 비트 · {ch.periodUs / 1000} ms</span>
   </figcaption>
   <svg viewBox="0 0 {W} {H}" role="img" aria-label="{ch.label} PMC 신호" onpointermove={move} onpointerleave={() => (hover = null)}>
+    {#if stale}
+      <rect class="stale" x={stale.x} y={PAD.t} width={stale.w} height={H - PAD.t - PAD.b}>
+        <title>처음 {staleUs / 1000} ms: 앞 수집의 값일 수 있음 (PMC 책갈피 없는 확장 수집)</title>
+      </rect>
+    {/if}
     {#each signals as s, b (b)}
       <text class="axis" x={PAD.l - 6} y={PAD.t + b * LANE + LANE / 2 + 4} text-anchor="end">{s}</text>
       <line class="grid" x1={PAD.l} x2={W - PAD.r} y1={PAD.t + (b + 1) * LANE - 4} y2={PAD.t + (b + 1) * LANE - 4} />
@@ -124,6 +138,10 @@
     stroke: var(--series-1);
     stroke-width: 2;
     stroke-linejoin: round;
+  }
+  .stale {
+    fill: var(--mark);
+    fill-opacity: 0.22;
   }
   .mark {
     stroke: var(--mark);

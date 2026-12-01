@@ -41,6 +41,10 @@ var (
 	algofs     = []Unit{uw("-32,000 … 0 … 32,000", "-10 V … 0 V … +10 V", "전압 입력 (AIM)"), uw("-32,768 … 0 … 32,767", "0 mA … 12.5 mA … 25 mA", "전류 입력 (AMU)")}
 	maxTorque  = []Unit{u("16,384", "모터 최대 토크")}
 	rpm4096    = []Unit{u("4,096", "1 min⁻¹")}
+	// a spindle speed: unshifted, 16 bits overflow past about 8 min⁻¹ (on
+	// a 31i at about 1100 min⁻¹ the words swung across ±32000); shift 12
+	// gives 1 = 1 min⁻¹ up to ±32,767 min⁻¹ (1095..1100 read right)
+	rpm4096s12 = []Unit{u("4,096", "1 min⁻¹"), uw("1", "1 min⁻¹", "시프트 12일 때")}
 	sensorAD   = []Unit{u("65,536", "1.48 V")}
 	csRev      = []Unit{uw("360,000 펄스", "1회전", "No.4005#0=0"), uw("3,600,000 펄스", "1회전", "No.4005#0=1")}
 )
@@ -101,9 +105,9 @@ var ServoTypes = []DataType{
 // SpindleTypes are the data types of a spindle channel (0..21).
 var SpindleTypes = []DataType{
 	{Type: 0, Code: "CSPOS", Name: "Summation of position feedback pulse data", NameKo: "위치 피드백 펄스 누적값", Units: csRev, Note: "CNC 전원을 켤 때 0에서 시작하는 누적값"},
-	{Type: 1, Code: "SPEED", Name: "Motor speed", NameKo: "모터 속도", Units: rpm4096},
+	{Type: 1, Code: "SPEED", Name: "Motor speed", NameKo: "모터 속도", Units: rpm4096s12, Shift: 12},
 	{Type: 2, Code: "TCMD", Name: "Torque command", NameKo: "토크 지령", Units: maxTorque},
-	{Type: 3, Code: "VCMD", Name: "Motor speed command", NameKo: "모터 속도 지령", Units: rpm4096},
+	{Type: 3, Code: "VCMD", Name: "Motor speed command", NameKo: "모터 속도 지령", Units: rpm4096s12, Shift: 12},
 	{Type: 4, Code: "ERR", Name: "Position error", NameKo: "위치 편차",
 		Units: []Unit{uw("360,000 펄스", "1회전", "Cs 윤곽 제어, No.4005#0=0"), uw("3,600,000 펄스", "1회전", "Cs 윤곽 제어, No.4005#0=1"), uw("4,096 펄스", "1회전", "Cs 이외")}},
 	{Type: 5, Code: "LMDAT", Name: "Load meter data", NameKo: "로드미터", Units: []Unit{u("32,768", "10 V")}},
@@ -121,7 +125,7 @@ var SpindleTypes = []DataType{
 	{Type: 15, Code: "PA2", Name: "A/D data of spindle sensor (A phase)", NameKo: "주축 센서 A/D (A상)", Units: sensorAD},
 	{Type: 16, Code: "PB2", Name: "A/D data of spindle sensor (B phase)", NameKo: "주축 센서 A/D (B상)", Units: sensorAD},
 	{Type: 17, Code: "VERR", Name: "Velocity error", NameKo: "속도 오차", Units: rpm4096},
-	{Type: 18, Code: "SPSPD", Name: "Spindle speed", NameKo: "주축 속도", Units: rpm4096},
+	{Type: 18, Code: "SPSPD", Name: "Spindle speed", NameKo: "주축 속도", Units: rpm4096s12, Shift: 12},
 	{Type: 19, Code: "LMDTC", Name: "Present value of loadmeter (normalized by cont. rated output)", NameKo: "로드미터 현재값 (연속 정격 출력 기준)", Units: []Unit{u("1", "1% (100% = 연속 정격 출력)")}},
 	{Type: 20, Code: "LMMAX", Name: "Maximum value of loadmeter at the present speed (normalized by cont. rated output)", NameKo: "지금 속도에서의 로드미터 최대값 (연속 정격 출력 기준)", Units: []Unit{u("1", "1% (100% = 연속 정격 출력)")}},
 	{Type: 21, Code: "DURTM", Name: "Duration time for cutting", NameKo: "절삭 지속 시간", Units: []Unit{u("1", "1 초")}},

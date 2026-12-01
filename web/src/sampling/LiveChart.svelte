@@ -8,7 +8,10 @@
   import type { Event, LiveChannel } from './api'
   import { trgText } from './trigger'
 
-  let { ch, unit, events = [] }: { ch: LiveChannel; unit: string; events?: Event[] } = $props()
+  // staleUs: from the session's start, a stretch whose values may be the
+  // previous sampling's (pmcStaleUs), tinted; 0 for none
+  let { ch, unit, events = [], staleUs = 0 }: { ch: LiveChannel; unit: string; events?: Event[]; staleUs?: number } =
+    $props()
 
   const W = 600
   const H = 120
@@ -42,6 +45,14 @@
       .filter((m) => n > 1 && m.i >= 0 && m.i <= n - 1),
   )
 
+  // at least 4 px, so it shows on a whole-session view too
+  const stale = $derived.by(() => {
+    if (!staleUs || n <= 1 || t0 >= staleUs) return null
+    const xt = (t: number) => x((t - t0) / ch.bucketUs - 0.5)
+    const x0 = Math.max(PAD.l, xt(0))
+    return { x: x0, w: Math.max(4, Math.min(W - PAD.r, xt(staleUs)) - x0) }
+  })
+
   function move(e: PointerEvent) {
     const svg = e.currentTarget as SVGSVGElement
     const r = svg.getBoundingClientRect()
@@ -58,6 +69,11 @@
   </figcaption>
   <svg viewBox="0 0 {W} {H}" role="img" aria-label="{ch.label} {(t0 / 1e6).toFixed(2)}–{(ch.endUs / 1e6).toFixed(2)}초"
     onpointermove={move} onpointerleave={() => (hover = null)}>
+    {#if stale}
+      <rect class="stale" x={stale.x} y={PAD.t} width={stale.w} height={H - PAD.t - PAD.b}>
+        <title>처음 {staleUs / 1000} ms: 앞 수집의 값일 수 있음 (PMC 책갈피 없는 확장 수집)</title>
+      </rect>
+    {/if}
     <line class="grid" x1={PAD.l} x2={W - PAD.r} y1={y(hi)} y2={y(hi)} />
     <line class="grid" x1={PAD.l} x2={W - PAD.r} y1={y(lo)} y2={y(lo)} />
     <text class="axis" x={PAD.l - 6} y={y(hi) + 4} text-anchor="end">{hi}</text>
@@ -129,6 +145,10 @@
     stroke: var(--series-1);
     stroke-width: 2;
     stroke-linejoin: round;
+  }
+  .stale {
+    fill: var(--mark);
+    fill-opacity: 0.22;
   }
   .mark {
     stroke: var(--mark);

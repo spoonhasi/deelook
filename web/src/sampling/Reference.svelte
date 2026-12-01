@@ -153,6 +153,7 @@
           <h3>점 수 (datanum)</h3>
           <ul>
             <li>8 이상, 또는 -1 = 제한 없음 (cnc_sdtsetchnl, cnc_sdtsetchnl2 모두). deelook의 "종료할 때까지"가 -1입니다.</li>
+            <li>채널마다 그 주기로 모은 샘플 수입니다. 0.25 ms로 2000점이면 0.5초에 끝납니다 (실측).</li>
             <li>수집하는 동안 계속 읽으면 제한이 없습니다. 다 모은 뒤 한꺼번에 읽는다면 채널 수에 따라 최대:</li>
           </ul>
           <table class="small">
@@ -163,11 +164,11 @@
           <ul>
             <li>cnc_sdtstartsmpl(path 1~10, seq_no): 0이면 즉시, N이면 그 시퀀스 번호 블록이 실행될 때 시작.</li>
             <li>cnc_sdtreadsmpl의 stat: -1 시작 대기, 1 수집 중 (데이터 더 있음), 0 끝 → cnc_sdtendsmpl.</li>
-            <li>읽기는 8워드 단위라 버퍼 크기는 8의 배수로. CNC 안의 버퍼가 차면 EW_BUFFER.</li>
-            <li>cnc_sdtcancelsmpl: 시작 전·수집 중 언제든 취소. 읽기 오류 뒤에는 cnc_sdtendsmpl(2).</li>
+            <li>cnc_sdtreadsmpl(2)의 datanum은 워드 수가 아닙니다 (8워드 단위로 읽으니 8의 배수로). 0.25 ms 채널은 한 번에 2×datanum워드까지 오므로 버퍼는 채널마다 그 이상으로 잡습니다 (deelook은 datanum×4워드, 2배 여유). CNC 안의 버퍼가 차면 EW_BUFFER.</li>
+            <li>cnc_sdtcancelsmpl: 시작 전·수집 중 언제든 취소. 읽기 오류 뒤에는 cnc_sdtendsmpl(2). 같은 프로세스의 다른 핸들이 부르면 그 핸들의 기본 샘플링도 취소합니다 (다른 프로세스에서는 EW_REJECT, 31i 실측).</li>
             <li>cnc_sdtstartsmpl2는 바로 시작하므로 곧바로 cnc_sdtreadsmpl2로 읽기 시작합니다. trg의 STSM = 다 모음.</li>
             <li>cnc_sdtread1shot: cnc_sdtsetchnl로 설정한 채널(최대 8)의 지금 값.</li>
-            <li>채널 수를 바꾸려면 먼저 cnc_sdtclrchnl.</li>
+            <li>채널 수를 바꾸려면 먼저 cnc_sdtclrchnl. 다른 연결이 남긴 설정 위에 수가 다른 채널을 설정하면 설정·시작은 되지만 읽기가 멈추거나 프로세스가 죽습니다 (31i 실측).</li>
           </ul>
         </div>
       </div>
@@ -205,10 +206,13 @@
         <li>시작할 때 이미 1인 신호에는 P_UP이 찍히지 않습니다. 늘 1인 신호로 31i 벤치·NC Guide에서 각 10번 해 봐도 0번이었고, 0.5초마다 바뀌는 R9091.6은 모든 변화가 찍혔습니다. 점 수를 정한 수집 끝의 PMC 0점들도 P_DW로 찍히지 않습니다.</li>
         <li>블록 N 책갈피(트리거)는 N 번호 채널이 바뀌기 몇 ms 전에 찍힙니다 (N 번호는 4 ms마다 갱신).</li>
         <li>NC Guide 0i-F는 서보 0~46번·주축 0~21번 모든 종류를 받고 값은 모두 0입니다. 31i 벤치(30i-B)도 모든 종류를 받았고(현재값·수집 모두), 그 기계에 없는 장치의 종류는 거부되지 않고 0으로 옵니다. 되는지는 값이 의미 있게 나오는지로 봐야 합니다.</li>
-        <li>점 수를 정한 확장 수집이 끝나면 PMC·CNC 정보 채널의 마지막 몇 점(4~8점)이 0으로 옵니다. deelook은 CNC에 16점 더 요청하고 끝의 16점을 버려서, 저장되는 데이터에는 이 0이 없습니다(datanum = 정한 점 수 + 16).</li>
+        <li>점 수를 정한 확장 수집이 끝나면 PMC·CNC 정보 채널의 마지막 몇 점(4~8점)이 0으로 옵니다(1 ms에서는 서보 채널도 4점, 0.25 ms에서는 0~2점). deelook은 CNC에 16점 더 요청하고 끝의 16점을 버려서, 저장되는 데이터에는 이 0이 없습니다(datanum = 정한 점 수 + 16).</li>
         <li>CNC 정보 채널(O·N 번호)은 수집을 시작한 뒤 <b>다음 블록이 시작될 때까지 0</b>으로 옵니다. 그 전부터 실행 중이던 블록의 번호는 나오지 않습니다. 1초짜리 블록이면 0~1초, 블록이 길면(긴 절삭, 휴지) 그만큼 깁니다. 프로그램이 돌지 않으면 계속 0입니다. PMC 채널은 그렇지 않습니다.</li>
-        <li>cnc_sdtreadsmpl2 오류 뒤 cnc_sdtendsmpl2를 안 부르면 CNC 샘플러가 멈춰 NC Guide가 새 연결까지 거부했습니다.</li>
-        <li>한 번 읽기에 오는 양은 모든 채널 합쳐 약 650~690워드(1.3 KB). 인터넷 너머 31i 벤치: 1 ms 3채널은 따라가고,
+        <li>cnc_sdtreadsmpl2 오류 뒤 cnc_sdtendsmpl2를 안 부르면 CNC 샘플러가 멈춰 NC Guide가 새 연결까지 거부했습니다. NC Guide는 다른 연결의 cnc_sdtendsmpl2로 닫히지만, <b>실기 31i는 확장 수집 중에 프로세스가 죽으면 CNC 전원을 껐다 켜야 풀립니다</b> (다른 연결의 cancel·end2는 EW_REJECT, 시작은 EW_SOCKET, 비상정지·RESET으로도 안 됨). 기본 수집은 31i도 스스로 닫습니다.</li>
+        <li><b>다른 연결이 샘플링 중일 때</b> (31i, A 기본 샘플링): B의 cnc_sdtclrchnl은 EW_REJECT인데도 A의 데이터를 끊습니다 (B가 다른 프로세스여도). B의 cnc_sdtcancelsmpl은 다른 프로세스면 EW_REJECT이고 A는 그대로지만, 같은 프로세스의 다른 핸들이면 EW_OK로 A를 취소합니다. cnc_sdtsetchnl(2)·cnc_sdtendsmpl2는 EW_REJECT이고 A는 그대로입니다. 그래서 deelook은 정리 없이 채널 설정부터 불러, 거절되면 다른 연결이 샘플링 중으로 보고 아무것도 건드리지 않습니다. 다른 프로그램과 함께 쓴 시험에서는 기본·확장 모두 수집 중인 쪽이 끊기지 않았고, 거의 동시에 시작하면 한쪽만 시작했습니다(상대가 설정 중이면 EW_BUSY).</li>
+        <li>PMC 트리거(책갈피) 없이 확장 수집을 시작하면 PMC 채널의 처음 8 ms에 앞 수집의 값이 남아 옵니다 (1 ms면 8점, 0.25 ms면 32점). PMC 트리거를 걸면(바뀌지 않는 신호여도) 처음부터 바른 값입니다 (31i·31i-B5 실측). deelook은 받은 그대로 저장하고, 세션 보기 차트에 그 구간을 옅게 칠합니다.</li>
+        <li><b>cnc_sdtreadsmpl(2)의 datanum은 워드 수가 아닙니다.</b> 한 번 읽기에 채널마다 datanum/2개의 1 ms 점까지 와서, 1 ms 채널은 datanum/2워드, 0.25 ms 채널은 2×datanum워드까지 옵니다. 버퍼를 datanum워드로 잡으면 0.25 ms 채널이 버퍼 밖을 덮어씁니다. deelook은 datanum×4워드를 잡습니다(2배 여유). 연구소 FANUC 기계 셋에서 같았습니다 (Fwlib64 7.3).</li>
+        <li>한 번 읽기에 오는 양은 모든 채널 합쳐 약 570~690워드(1.1~1.4 KB). 인터넷 너머 31i 벤치: 1 ms 3채널은 따라가고,
           0.25 ms 서보 2 + 주축 1은 초당 약 3000~3600점으로 4000에 못 미칩니다.</li>
         <li>31i 벤치는 PMC 바이트·워드에 EW_VERSION을 줍니다. NC Guide는 서보 값이 0이고 초당 약 1300점(시뮬레이터 시간)입니다.</li>
       </ul>

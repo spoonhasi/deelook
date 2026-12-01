@@ -2,8 +2,9 @@
 // servo/spindle data sampling (cnc_sdt*). Everything else deelook shows
 // comes through deemesh-hub.
 //
-// The library is loaded at run time, without cgo: Fwlib64.dll on Windows,
-// libfwlib64.so on Linux (both 64-bit; FOCAS's LONG is 32 bits on both).
+// The library is loaded at run time, without cgo: the 64-bit Fwlib64.dll on
+// Windows, the 32-bit libfwlib32.so (x86 or ARM) on Linux, whose 64-bit
+// builds have no cnc_sdt*. FOCAS's LONG is 32 bits on both.
 //
 // A library handle belongs to the OS thread that allocated it (FOCAS2 spec,
 // "Library handle"), so a Handle must only be used from the goroutine that
@@ -381,22 +382,35 @@ func (h *Handle) End2() error {
 	return h.check("cnc_sdtendsmpl2", h.lib.call("cnc_sdtendsmpl2", uintptr(h.h)), true)
 }
 
+// wordsPerPoint is how many words a channel's buffer holds for each unit of
+// the datanum a read passes to cnc_sdtreadsmpl(2). datanum is not a number
+// of words. Measured on a 31i with Fwlib64 7.3 (2026-12-01; the same on two
+// more FANUC machines): a read gives every channel at most datanum/2 1 ms
+// points, and a 0.25 ms channel gives 4 words a point, so up to 2*datanum
+// words at 0.25 ms and datanum/2 at 1 ms. A buffer of datanum words is
+// overrun at 0.25 ms (heap memory past it overwritten) when that much has
+// piled up. The library writes no word past the count it returns. 4 words
+// a unit is twice the most measured.
+const wordsPerPoint = 4
+
 // Reader reads sampled data into buffers it owns. The buffers stay pinned
 // while the Reader lives, since FOCAS writes into them through ODBSD.
 type Reader struct {
-	h      *Handle
-	Data   [][]uint16 // per channel; valid up to Counts[i] after Read
-	Counts []int32
-	desc   []odbsd
-	pin    runtime.Pinner
+	h       *Handle
+	datanum int32      // of every read (see wordsPerPoint)
+	Data    [][]uint16 // per channel; valid up to Counts[i] after Read
+	Counts  []int32    // words each channel got (its samples: 4 a point at 0.25 ms)
+	desc    []odbsd
+	pin     runtime.Pinner
 }
 
-// NewReader prepares buffers of size points for each of n channels.
-// size should be a multiple of 8 (FOCAS reads in 8-word units).
-func (h *Handle) NewReader(n, size int) *Reader {
-	r := &Reader{h: h, Data: make([][]uint16, n), Counts: make([]int32, n), desc: make([]odbsd, n)}
+// NewReader prepares reads with the given datanum (cnc_sdtreadsmpl's) for
+// each of n channels, with wordsPerPoint words of buffer for each unit of
+// it. datanum should be a multiple of 8 (FOCAS reads in 8-word units).
+func (h *Handle) NewReader(n, datanum int) *Reader {
+	r := &Reader{h: h, datanum: int32(datanum), Data: make([][]uint16, n), Counts: make([]int32, n), desc: make([]odbsd, n)}
 	for i := range n {
-		r.Data[i] = make([]uint16, size)
+		r.Data[i] = make([]uint16, datanum*wordsPerPoint)
 		r.desc[i] = odbsd{chadata: &r.Data[i][0], count: &r.Counts[i]}
 		r.pin.Pin(&r.Data[i][0])
 	}
@@ -409,7 +423,7 @@ func (h *Handle) NewReader(n, size int) *Reader {
 // (cnc_sdtreadsmpl). stat: -1 waiting to start, 1 sampling, 0 ended.
 func (r *Reader) Read() (stat int16, err error) {
 	rc := r.h.lib.call("cnc_sdtreadsmpl", uintptr(r.h.h), uintptr(unsafe.Pointer(&stat)),
-		uintptr(int32(len(r.Data[0]))), uintptr(unsafe.Pointer(&r.desc[0])))
+		uintptr(r.datanum), uintptr(unsafe.Pointer(&r.desc[0])))
 	return stat, r.h.check("cnc_sdtreadsmpl", rc, true)
 }
 
@@ -418,7 +432,7 @@ func (r *Reader) Read() (stat int16, err error) {
 // moment; TrgEnded once all points were taken.
 func (r *Reader) Read2() (trg uint16, err error) {
 	rc := r.h.lib.call("cnc_sdtreadsmpl2", uintptr(r.h.h), uintptr(unsafe.Pointer(&trg)),
-		uintptr(int32(len(r.Data[0]))), uintptr(unsafe.Pointer(&r.desc[0])))
+		uintptr(r.datanum), uintptr(unsafe.Pointer(&r.desc[0])))
 	return trg, r.h.check("cnc_sdtreadsmpl2", rc, true)
 }
 

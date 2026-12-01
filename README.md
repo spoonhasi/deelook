@@ -72,7 +72,8 @@ deemesh-hub에 `nc_focas2_fanuc` 프로토콜로 등록된 기계는 모두 대�
 | 현재값 | `cnc_sdtsetchnl` `cnc_sdtread1shot` | 수집 없이 서보·주축 데이터의 지금 값을 한 번(또는 1초마다) 읽기 |
 
 - 주기: 서보 1 ms 또는 0.25 ms, 주축 1 ms, CNC 정보는 4 ms마다 갱신(1 ms 채널이면 같은 값 4번).
-  0.25 ms 서보와 주축을 같이 모으면 "종료할 때까지"만 됩니다(CNC 제약).
+  0.25 ms 서보와 주축을 같이 모으면 "종료할 때까지"만 됩니다(CNC 제약). 점 수는 채널마다 그 주기로 모은 샘플 수라,
+  0.25 ms로 2000점이면 0.5초에 끝납니다(실측).
 - 값은 CNC가 주는 16비트 원시값입니다(물리 단위로 바꾸지 않음). 데이터별 환산은 화면의 단위 설명 참고.
   서보·주축은 부호 있는 값, PMC·CNC 정보는 부호 없는 값으로 다룹니다.
 - 화면: 수집 중에는 최근 3초를 채널마다 차트로(PMC 비트는 신호별 파형), 책갈피는 점선과 목록으로. 상태에는 읽기 호출 수,
@@ -108,8 +109,10 @@ deemesh-hub에 `nc_focas2_fanuc` 프로토콜로 등록된 기계는 모두 대�
   - 크기: 실측으로 샘플 하나에 약 2.5바이트(원시값 2바이트 + 저장 구조)라, 1 ms·8채널이면 시간당 약 70 MB(하루 약 1.7 GB),
     0.25 ms 서보 8채널이면 시간당 약 290 MB(하루 약 7 GB)입니다. FAT32 USB에서는 파일 하나가 4GB를 넘을 수 없습니다.
   - CSV는 DB보다 몇 배 크고, 엑셀은 104만 행까지라 1 ms 수집은 약 17분 분량까지만 엑셀로 열립니다.
-- CNC 한 대에서 샘플링은 하나만 돌 수 있습니다. Servo Guide를 쓰는 중이면 CNC가 거부합니다.
-  deelook을 끄면 진행 중인 샘플링을 CNC에서 멈추고 나갑니다.
+- CNC 한 대에서 샘플링은 하나만 돌 수 있습니다. Servo Guide를 쓰는 중이면 CNC가 거부합니다. 다른 프로그램(다른 deelook 등)이
+  샘플링 중이면 deelook은 그것을 끊지 않고 "다른 연결이 샘플링 중"으로 시작하지 않습니다(현재값 읽기도 같음).
+  deelook을 끄면(Ctrl+C, 창 닫기, Windows 로그오프·종료, 서비스 중지) 진행 중인 샘플링을 모두 CNC에서 멈추고 나갑니다.
+  작업 관리자 등으로 강제로 끝내면 그럴 수 없고, 실기 31i에서는 그때 돌던 확장 수집이 CNC 전원을 껐다 켜야 풀립니다(아래).
 - 시작·종료·현재값 API는 `Content-Type: application/json` 요청만 받습니다(다른 사이트에서 폼으로 누르는 것을 막음).
   deelook에 접속할 수 있는 사람은 누구나 허브의 어느 Fanuc 기계에서든 수집을 시작·종료하고, 기계를 추가·삭제할 수 있습니다.
 
@@ -134,15 +137,47 @@ deemesh-hub에 `nc_focas2_fanuc` 프로토콜로 등록된 기계는 모두 대�
   deelook은 CNC에 정한 점 수보다 16점 더 요청하고(`datanum`) 끝의 16점과 그 안의 트리거를 버립니다. 늘 1인 PMC 신호로
   31i 벤치·NC Guide에서 각 5번 해 보니 저장된 2000점이 끝까지 1이었습니다(바꾸기 전에는 끝이 0). 프로그램이 도는
   NC Guide에서 O·N 번호 채널도 바꾸기 전에는 3번 모두 마지막 8점이 0이었고, 바꾼 뒤에는 끝까지 그 번호였습니다(2026-10-22).
+  연구소 31i에서 서보·PMC 채널로 각 4번 해 보니 1 ms에서는 서보 채널도 끝 4점이 0이었고, 0.25 ms에서는 0이 없거나 2점이었습니다(2026-12-01).
 - **CNC 정보 채널(O·N 번호)은 수집을 시작한 뒤 다음 블록이 시작될 때까지 0**으로 옵니다. 그 전부터 실행 중이던 블록의
   번호는 나오지 않습니다. 2026-10-22 NC Guide에서 1초짜리 `G04` 블록에 N 번호를 붙인 프로그램을 돌리며 6번 수집했더니,
   0이 144~712 ms 이어졌고 0이 끝난 자리는 늘 블록이 바뀐 순간이었습니다(그다음 N은 정확히 1000 ms 뒤에 바뀜). 블록이
   길면(긴 절삭, 휴지) 그만큼 길고, 프로그램이 돌지 않으면 계속 0입니다. PMC 채널은 처음부터 값이 옵니다. 0은 "프로그램 없음"과
   구별되지 않으므로 deelook은 받은 그대로 저장합니다.
 - `cnc_sdtreadsmpl2`가 실패한 뒤에는 `cnc_sdtendsmpl2`를 불러야 합니다. 안 부르면 CNC 샘플러가 멈춰 NC Guide는
-  새 연결까지 거부했습니다. deelook은 실패·종료 때마다 부르고, 설정 전에도 남은 세션을 정리합니다
-  (정리할 것이 없으면 `EW_REJECT`가 정상).
-- 한 번의 읽기로 오는 양은 모든 채널 합쳐 약 650~690워드(약 1.3 KB)입니다. 그래서 채널이 많거나 0.25 ms이거나
+  새 연결까지 거부했습니다. deelook은 실패·종료 때마다 부르고(수집 코드가 패닉해도), 설정 전에도 남은 확장 세션을 닫으려고
+  부릅니다(닫을 것이 없으면 `EW_REJECT`가 정상). NC Guide는 이것으로 다른 연결이 남긴 세션이 닫히지만, **실기 31i는 닫히지
+  않습니다.** 확장 수집 중에 프로세스가 `cnc_sdtendsmpl2` 없이 죽으면 다른 연결의 `cnc_sdtcancelsmpl`·`cnc_sdtendsmpl2`는
+  `EW_REJECT`이고 모든 시작이 timeout 뒤 `EW_SOCKET`이었으며, 비상정지·RESET으로도 안 풀리고 CNC 전원을 껐다 켜야 풀렸습니다.
+  기본 수집은 31i도 스스로 닫았습니다. 그래서 끄는 모든 길(Ctrl+C, 창 닫기, 로그오프·종료, 서비스 중지)에서 `cnc_sdtendsmpl2`로
+  닫아야 합니다(연구소 31i 실측).
+- **다른 연결이 샘플링 중일 때 이쪽에서 부르는 함수**(A가 기본 1 ms 샘플링 중, B가 부름. 2026-12-01 연구소 31i, `FOCAS_CASE=others`는
+  한 프로세스의 두 핸들, `TestOneCall`은 다른 프로세스): `cnc_sdtclrchnl`은 `EW_REJECT`인데도 A의 데이터가 끊깁니다(그 뒤 count 0,
+  같은 프로세스든 다른 프로세스든). `cnc_sdtcancelsmpl`은 **다른 프로세스에서는 `EW_REJECT`이고 A는 그대로**지만, 같은 프로세스의
+  다른 핸들에서는 `EW_OK`이고 A의 샘플링이 취소됩니다. `cnc_sdtsetchnl`·`cnc_sdtsetchnl2`·`cnc_sdtendsmpl2`는 `EW_REJECT`이고 A는
+  그대로입니다(`cnc_sdtsetchnl`은 다른 프로세스에서도 확인). 또 아무도 샘플링하지 않을
+  때 A가 채널 3개를 설정만 해 두고 B가 `cnc_sdtclrchnl` 없이 1개를 설정하면, 설정·시작은 `EW_OK`인데 B의 읽기가 돌아오지 않거나
+  (ODBSD를 1개만 주면) 프로세스가 죽었습니다. 그래서 deelook은 설정 전에 아무것도 정리하지 않고 채널 설정부터 불러 봅니다.
+  거절되면 다른 연결이 샘플링 중이니 그대로 두고, 받아들여지면 아무도 샘플링하지 않으니 `cnc_sdtclrchnl`로 남은 설정을 지우고
+  다시 설정합니다(이 순서로 하자 B는 1채널만 바르게 읽음). 끝날 때는 자기가 설정한 채널을 `cnc_sdtclrchnl`로 지웁니다.
+- **두 프로그램을 한 CNC에 같이 쓸 때**(2026-12-01 연구소 31i, deelook과 FOCAS2 샘플링을 하는 다른 프로그램, 두 프로세스):
+  상대가 기본·확장 수집 중이면 시작하는 쪽의 `cnc_sdtcancelsmpl`·`cnc_sdtendsmpl2`(정리)와 `cnc_sdtsetchnl(2)`는 모두 `EW_REJECT`이고,
+  수집 중인 쪽은 끊김이 없었습니다(빠진 프레임·점 없음, 확장끼리도 같음). 거의 동시에 시작하면 6번 모두 한쪽만 시작했고,
+  상대가 설정하는 도중에 부른 `cnc_sdtsetchnl`은 `EW_BUSY(-1)`였습니다. 다른 연결이 남긴 채널 3개 위에서도 양쪽 모두 1채널을
+  바르게 시작했습니다. 상대가 샘플링을 내보내는 동안에는 연결·`cnc_sdtsetchnl` 같은 FOCAS2 호출이 1~2초씩 걸렸습니다.
+- **PMC 트리거(책갈피) 없이 확장 수집을 시작하면 PMC 채널의 처음 8 ms에 앞 수집의 값이 남아 옵니다**(같은 io 자리의 값.
+  쓰지 않았던 자리는 0). 2026-12-01 연구소 31i에서 늘 1인 G8.4 다음에 늘 0인 F0.7을 받으면 1 ms로 처음 8점, 0.25 ms로 처음
+  32점이 1이었고, 반대로 하면 처음 8점이 0이었습니다(각 2번). PMC 트리거를 걸면, 그 신호가 다른 신호여도 처음부터 바른
+  값이었습니다(각 2번). 그때 늘 1인 신호에 상승 책갈피는 찍히지 않았습니다. 연구소의 31i-B5에서도 같았습니다(트리거 없이 6번,
+  바뀌지 않는 신호에 트리거를 걸고 2번). deelook은 FANUC이 주는 그대로 보여 주려고 받은 값을 그대로 저장합니다. 대신 수집 화면에
+  "⚠ PMC 처음 8 ms" 안내를 띄우고, 세션 보기의 PMC 차트에 그 구간을 옅게 칠합니다.
+- **`cnc_sdtreadsmpl(2)`의 datanum은 워드 수가 아닙니다.** 레퍼런스는 "읽을 샘플 데이터 수"라고만 하는데, 한 번 읽기에 채널마다
+  datanum/2개의 1 ms 점까지 옵니다. 1 ms 채널은 datanum/2워드, 0.25 ms 채널은 점 하나에 4워드라 **2×datanum워드**까지
+  옵니다(읽기마다 0.25 ms 채널과 1 ms 채널의 워드 수가 4 : 1). 그래서 버퍼를 datanum워드로 잡으면 0.25 ms 채널이 버퍼 밖 메모리를
+  덮어씁니다. 라이브러리가 돌려주는 count보다 더 쓰지는 않았습니다. deelook은 채널마다 datanum×4워드를 잡습니다(2배 여유, datanum 8192,
+  버퍼 64 KiB). 한 번에 오는 양이 아래처럼 작아서 datanum이 크면 버퍼가 넘칠 만큼 오지는 않지만, 몇백 이하로 잡으면 넘칩니다.
+  2026-12-01 연구소 31i, Fwlib64 7.3, datanum 8~8192, 채널 1~3개, 1 ms·0.25 ms에서 확인(`FOCAS_CASE=datanum`).
+  연구소의 다른 FANUC 기계 둘에서도 같았습니다.
+- 한 번의 읽기로 오는 양은 모든 채널 합쳐 약 570~690워드(약 1.1~1.4 KB)입니다. 그래서 채널이 많거나 0.25 ms이거나
   네트워크가 느리면 CNC보다 늦게 읽게 됩니다. 31i 벤치(인터넷 너머): 1 ms 3채널은 초당 약 1000점으로 따라가지만,
   0.25 ms 서보 2 + 주축 1은 초당 약 3000~3600점으로 4000에 못 미칩니다. 기본 방식은 그러다 `EW_BUFFER`로 멈추고,
   점 수를 정한 방식은 CNC가 다 모은 순간 끝나서 못 읽은 점이 사라집니다. 화면에 경고가 뜹니다.
@@ -208,12 +243,13 @@ deelook의 수집 코드는 다른 프로그램에 옮겨 쓰기 쉽게 나뉘�
 | [`internal/focas/focas.go`](internal/focas/focas.go) | FOCAS2 구조체를 메모리 배치 그대로 옮긴 것(`IDBSDTCHAN` 6바이트, `IDBSDTCHAN2` 102바이트, `PMC_DATA`, `TRG_DATA`, `ODBSD`), 각 `cnc_sdt*` 호출, 오류 상세 번호(`cnc_getdtailerr`). 배치는 [`focas_test.go`](internal/focas/focas_test.go)가 검사합니다. |
 | [`internal/focas/load_windows.go`](internal/focas/load_windows.go), [`load_linux.go`](internal/focas/load_linux.go) | cgo 없이 실행 중에 DLL/.so를 불러오는 법. Windows는 `Fwlib64.dll`이 이름으로 불러오는 `fwlibe64.dll`을 찾게 `SetDllDirectory`, Linux는 핸들을 쓰는 스레드마다 `cnc_startupprocess`. |
 | [`internal/sampling/config.go`](internal/sampling/config.go) | 채널 설정: 주기·시프트를 `shift`에 넣는 법, PMC 주소 해석, 미리 막을 수 있는 규칙, PMC 비트 채널을 맨 뒤로 보내는 것. |
-| [`internal/sampling/run.go`](internal/sampling/run.go) | 수집 순서(정리 → 설정 → 시작 → 읽기 반복 → 끝). 핸들은 OS 스레드 하나에 고정하고, 읽기는 쉬지 않고, DB 쓰기는 다른 고루틴으로 넘깁니다(늦게 읽으면 `EW_BUFFER`). 끝낼 때 `cnc_sdtendsmpl`·`cnc_sdtendsmpl2`·`cnc_sdtcancelsmpl` 중 무엇을 부르는지. |
+| [`internal/sampling/run.go`](internal/sampling/run.go) | 수집 순서(남은 확장 세션 닫기 → 채널 설정: 거절되면 다른 연결이 샘플링 중, 받아들여지면 지우고 다시 → 시작 → 읽기 반복 → 끝 → 채널 지우기, `claim`). 핸들은 OS 스레드 하나에 고정하고, 읽기는 쉬지 않고, DB 쓰기는 다른 고루틴으로 넘깁니다(늦게 읽으면 `EW_BUFFER`). 끝낼 때 `cnc_sdtendsmpl`·`cnc_sdtendsmpl2`·`cnc_sdtcancelsmpl` 중 무엇을 부르는지. |
 | [`internal/sampling/types.go`](internal/sampling/types.go) | 서보 0~46·주축 0~21 데이터 종류와 단위 표. |
 | [`internal/focas/integration_test.go`](internal/focas/integration_test.go) | 실제 CNC에 기능을 하나씩 시험해 보는 코드(환경 변수로 켬, 아래 "개발"). |
 
 레퍼런스에 없는 함정은 위 "[실측으로 알게 된 것](#실측으로-알게-된-것)"에 모아 두었습니다.
-특히 PMC 비트 채널 순서와, 확장 수집이 실패한 뒤 `cnc_sdtendsmpl2`를 꼭 불러야 하는 것은 놓치기 쉽습니다.
+특히 PMC 비트 채널 순서, 확장 수집이 실패한 뒤 `cnc_sdtendsmpl2`를 꼭 불러야 하는 것, 그리고 시작 전 "정리"로 흔히 부르는
+`cnc_sdtclrchnl`이 다른 연결의 샘플링을 끊는 것(`cnc_sdtcancelsmpl`은 같은 프로세스 안에서만)은 놓치기 쉽습니다.
 
 ## 실행
 
@@ -369,7 +405,8 @@ FOCAS_LIB=$PWD/fwlib/windows-x64/Fwlib64.dll FOCAS_HOST=192.0.2.10 FOCAS_PORT=81
 ```
 
 `FOCAS_LIB`는 절대 경로로 줍니다(테스트는 패키지 폴더에서 돕니다). 기능 하나씩은 `-run TestFeatures`에
-`FOCAS_CASE=rate|fixed|oneshot|seq|ext|recover`. `ext`는 `FOCAS_EXT=servo,cnc,pmc`(채널 순서), `FOCAS_PMC=Y0.4`,
+`FOCAS_CASE=rate|datanum|others|fixed|oneshot|seq|ext|recover`(`others`는 `FOCAS_STEP=setchnl|setchnl2|clrchnl|end2|cancel|over|clearfirst|hold`). 다른 프로세스에서 함수 하나만 부르려면
+`-run TestOneCall`에 `FOCAS_CALL=cancel|clrchnl|end2|setchnl|setchnl3`(`hold`로 샘플링 중인 다른 프로세스에 대고). `ext`는 `FOCAS_EXT=servo,cnc,pmc`(채널 순서), `FOCAS_PMC=Y0.4`,
 `FOCAS_POINTS`, `FOCAS_MS`(읽기 간격), `FOCAS_DUMP=1`(채널별 원시 워드)로 조절합니다.
 
 | 위치 | 내용 |

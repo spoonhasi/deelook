@@ -28,6 +28,26 @@ func TestErrorText(t *testing.T) {
 	}
 }
 
+// A 0.25 ms channel gets up to 2*datanum words in one read (measured):
+// every channel's buffer holds 4 words for each unit of datanum, twice that.
+func TestReaderBuffer(t *testing.T) {
+	for _, datanum := range []int{8, 128, 8192} {
+		r := (&Handle{}).NewReader(3, datanum)
+		if r.datanum != int32(datanum) {
+			t.Errorf("datanum %d passed as %d", datanum, r.datanum)
+		}
+		for i, d := range r.Data {
+			if len(d) != 4*datanum {
+				t.Errorf("datanum %d: channel %d has %d words, want %d", datanum, i, len(d), 4*datanum)
+			}
+			if r.desc[i].chadata != &d[0] || r.desc[i].count != &r.Counts[i] {
+				t.Errorf("datanum %d: ODBSD %d does not point at channel %d's buffer and count", datanum, i, i)
+			}
+		}
+		r.Close()
+	}
+}
+
 func TestLayout2(t *testing.T) {
 	if s := unsafe.Sizeof(PmcSignal{}); s != 6 {
 		t.Errorf("PMC_DATA size %d, want 6", s)
