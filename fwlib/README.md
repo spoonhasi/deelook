@@ -25,8 +25,8 @@ Windows는 이더넷 연결에 이 두 파일이면 됩니다. `fwlibe64.dll`은
 - Windows는 64비트 7.3.0.1을 씁니다. 같은 IP의 다른 포트(포트 포워딩 뒤 장비)를 한 프로세스에서 열 때
   6.9.0.1은 먼저 연 장비의 연결을 내주고 7.3.0.1은 포트까지 가립니다.
 - 확인한 Linux 64비트 판(`libfocas32.so.1.0.0` 등)에는 `cnc_sdt*`가 없습니다. 그래서 Linux는 32비트 판과 32비트
-  deelook을 씁니다. 64비트 Linux에서도 돌아갑니다 (32비트 `libc`·`libstdc++`·`libgcc_s` 필요:
-  Ubuntu `sudo apt install -y libc6-i386 lib32stdc++6 lib32gcc-s1`).
+  deelook을 씁니다. 64비트 Linux에서도 돌아갑니다 (32비트 `libc`·`libstdc++`·`libgcc_s` 필요: 패키지(.deb)로
+  설치하면 apt가 함께 받고, 폴더째 쓸 때는 Ubuntu `sudo apt install -y libc6-i386 lib32stdc++6 lib32gcc-s1`).
 - Linux 32비트 판에는 확장 함수(`cnc_sdt*2`: PMC 신호, CNC 정보, 트리거)가 없어 기본 수집만 됩니다.
 
 ## 화면에서 올리기

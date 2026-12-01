@@ -187,7 +187,8 @@ FOCAS2 라이브러리는 시작할 때 불러옵니다 (`-fwlib`, 없으면 실
   64비트 프로그램은 32비트 라이브러리를 불러올 수 없으므로, Linux에서 수집하려면 **32비트 deelook**
   (`bin/deelook-linux-386`, ARM은 `deelook-linux-arm`)을 씁니다. 64비트 Linux에서도 그대로 돌아갑니다
   (2026-10-14 WSL Ubuntu 24.04 x86_64 + 31i 벤치: 서보 0.25 ms + 주축 1 ms 수집·CSV 확인).
-  대상 PC에는 32비트 `libc`·`libstdc++`·`libgcc_s` 가 있어야 합니다. Ubuntu 에서는 처음 한 번:
+  대상 PC에는 32비트 `libc`·`libstdc++`·`libgcc_s` 가 있어야 합니다. 패키지(.deb)로 설치하면 apt가 함께 받으므로
+  할 일이 없습니다([Linux: 패키지로 설치](#linux-패키지deb로-설치-서비스)). 폴더째 쓸 때는 Ubuntu 에서 처음 한 번:
 
   ```bash
   sudo apt install -y libc6-i386 lib32stdc++6 lib32gcc-s1
