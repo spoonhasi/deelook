@@ -8,6 +8,12 @@ CNC의 HMI 화면을 웹 브라우저에 다시 그리고, FANUC 서보·주축 
 > sampling with FOCAS2 `cnc_sdt*` over sdt-lab's own connection, stored as one SQLite file per session. This manual is at
 > `/` and `/help`: HTML for browsers, Markdown for any other `Accept` (and always at `/help.md`). Its first section is the live
 > state of this sdt-lab; the HTTP API is at the end. Machine addresses (IP, port) never appear in pages or API answers.
+> Before using sampled data, read "알아 둘 것" (measured on real CNCs, not in FANUC's reference): an extended sampling
+> started without a PMC trigger has the previous sampling's values in its PMC channels for the first `config.pmcStaleUs`
+> µs (CSV column `pmc_stale` = 1); drop them. Trigger marks sit on the first point after the change. Code that calls
+> FOCAS2 itself must close every extended sampling with `cnc_sdtendsmpl2` and a basic one whose read failed with
+> `cnc_sdtcancelsmpl`, or a real CNC must be switched off and on; details in
+> [docs/cnc-sdt.md](https://github.com/spoonhasi/sdt-lab/blob/main/docs/cnc-sdt.md).
 
 ## 이 sdt-lab의 지금 상태
 
@@ -48,7 +54,7 @@ _실행 중인 sdt-lab의 `/help`에서는 여기에 허브 연결, FOCAS2 라�
 - **방식**
   - 기본(`cnc_sdtsetchnl`…): 서보 데이터 0~46번·주축 0~21번, 종료할 때까지 또는 정한 점 수, 즉시 또는 블록 N이 실행될 때부터.
   - 확장(`cnc_sdtsetchnl2`…, Windows만): 위에 더해 PMC 신호, O·N 번호. 늘 즉시 시작하고, 블록 N이 실행되거나 PMC 신호가
-    바뀐(0→1, 1→0) 순간에 CNC가 **책갈피**(FANUC 이름: 트리거)를 남깁니다. 책갈피는 수집을 시작·종료시키지 않습니다.
+    바뀐(0→1, 1→0) 순간을 CNC가 **트리거**로 표시합니다. 트리거는 이름과 달리 수집을 시작·종료시키지 않습니다.
   - 현재값(`cnc_sdtread1shot`): 수집 없이 지금 값을 한 번 또는 1초마다.
 - **쓰는 순서**: 기계 → 방식·주기·길이 → 채널(종류, 축, 데이터) → 수집 시작 → 수집 종료. 수집 중에는 최근 3초 차트와 읽기
   통계가 나오고, 끝난 세션은 목록에서 **보기**(전체 차트), **CSV**, **DB**(세션 파일 그대로 받기), **삭제**를 합니다.
@@ -83,8 +89,25 @@ _실행 중인 sdt-lab의 `/help`에서는 여기에 허브 연결, FOCAS2 라�
 | `sdt-lab.db` | sdt-lab 내부용: 세션 목록, 세션 번호, 기계 목록과 IP, 수집 화면 설정(기계마다). 넘겨주지 않음. 지워도 세션 파일로 목록이 다시 만들어짐 |
 | `sdt-lab.log` | Windows에서 로그 (5 MB를 넘으면 `sdt-lab.log.1`로). 트레이 아이콘 메뉴의 "로그 보기"로 엽니다 |
 
-세션 파일 안: `session`(설정과 결과 한 줄), `chunks`(채널별 샘플 묶음: 16비트 원시값, little endian), `events`(책갈피 = 트리거).
+세션 파일 안: `session`(설정과 결과 한 줄), `chunks`(채널별 샘플 묶음: 16비트 원시값, little endian), `events`(트리거).
 샘플 i는 첫 샘플부터 i×주기 뒤의 값입니다. 파일 안의 시각은 UTC입니다.
+
+## 알아 둘 것 (FANUC 레퍼런스에 없는 것)
+
+sdt-lab이 실제 CNC에서 확인한 것 가운데 데이터를 쓰거나 FOCAS2 코드를 짤 때 꼭 알아야 할 것입니다. 함정 표, 호출 순서,
+날짜·기계·횟수를 적은 실측 기록은 [docs/cnc-sdt.md](https://github.com/spoonhasi/sdt-lab/blob/main/docs/cnc-sdt.md)에 있습니다.
+
+- **PMC 처음 8 ms**: PMC 신호 트리거 없이 시작한 확장 수집은, PMC 채널의 처음 8 ms(1 ms면 8점, 0.25 ms면 32점)에 **앞 수집이
+  같은 자리에 받은 값**이 옵니다(앞에서 쓰지 않은 자리는 0). sdt-lab은 받은 그대로 저장하고 그 길이를 알려 줍니다.
+  - 세션과 상태의 `config.pmcStaleUs`(µs, 0이거나 없으면 해당 없음). 세션 파일의 `session.config`에도 있습니다.
+  - CSV의 `pmc_stale` 열: 그 구간의 행이 1입니다.
+  - 분석할 때는 그 구간의 PMC 값을 버립니다. 바뀌지 않는 신호라도 PMC 트리거를 걸고 시작하면 처음부터 바른 값입니다.
+- **트리거 위치**: CNC가 트리거를 표시한 읽기는 그 순간 바로 앞에서 끝납니다(레퍼런스는 그 읽기의 마지막 점이라고 함).
+  sdt-lab은 트리거를 바뀐 뒤의 첫 점에 둡니다(`events.time_us`, CSV `trigger`). 2026-12-03 전에 저장한 세션은 한 점 앞에 있습니다.
+- **닫기**: 확장 수집은 끝나는 모든 길에서 `cnc_sdtendsmpl2`로, 읽기가 실패한 기본 수집은 `cnc_sdtcancelsmpl`로 닫습니다
+  (레퍼런스가 말하는 `cnc_sdtendsmpl`은 거절됨). 빠뜨리면 실기(31i)는 CNC 전원을 껐다 켜야 다시 수집할 수 있습니다.
+  sdt-lab으로 수집하면 sdt-lab이 그렇게 닫으므로, 수집 중인 sdt-lab은 강제로 끝내지 말고 `stop`이나 정상 종료로 멈춥니다.
+- **한 CNC에 샘플링 하나**: 다른 프로그램이 샘플링 중이면 `start`는 그것을 끊지 않고 오류("another connection is sampling this CNC")를 줍니다.
 
 ## HTTP API
 
@@ -111,7 +134,7 @@ _실행 중인 sdt-lab의 `/help`에서는 여기에 허브 연결, FOCAS2 라�
 | `PATCH /api/sampling/machines/{machine}` | 직접 추가한 기계 바꾸기: `{"name", "host", "port"}` (빈 값·0은 그대로, 새 주소면 연결해서 축 이름을 다시 읽음) |
 | `DELETE /api/sampling/machines/{machine}` | 직접 추가한 기계 지우기 |
 | `POST /api/sampling/machines/{machine}/names` | 축 이름을 CNC에서 다시 읽기 |
-| `GET /api/sampling/status` | 수집한 적이 있는 기계의 상태(읽기 통계, 책갈피, FOCAS2 호출 기록) |
+| `GET /api/sampling/status` | 수집한 적이 있는 기계의 상태(읽기 통계, 트리거, FOCAS2 호출 기록) |
 | `POST /api/sampling/{machine}/start` | 수집 시작. 본문은 아래 설정 |
 | `POST /api/sampling/{machine}/stop` | 수집 종료 |
 | `POST /api/sampling/{machine}/oneshot` | 현재값: `{"servoPeriodUs", "channels"}` |
@@ -150,6 +173,7 @@ _실행 중인 sdt-lab의 `/help`에서는 여기에 허브 연결, FOCAS2 라�
 - `channels`(최대 8): `kind`는 `servo`, `spindle`(축 번호 1부터), extended에서는 `pmcbit`(`signals`: 비트 주소 16개까지),
   `pmcbyte`, `pmcword`(`signals`: 주소 하나), `cnc`(`axis`: 계통, `type`: 1 O 번호, 2 N 번호). `type`은 `/api/sampling/types`의 번호,
   `shift`는 오른쪽 시프트 0~15.
+- 상태와 세션의 `config`에는 sdt-lab이 채우는 `pmcStaleUs`가 더 있습니다(보내도 무시). 위 "알아 둘 것" 참고.
 
 예:
 

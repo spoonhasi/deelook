@@ -106,7 +106,7 @@
     void api.setUI(PICK_KEY, { source, ...picked }).catch(() => {})
   }
 
-  // Each machine's setup (mode, period, length, bookmarks, channels) is kept
+  // Each machine's setup (mode, period, length, triggers, channels) is kept
   // in sdt-lab.db as it is edited, and comes back when the machine is shown
   // again: after sdt-lab restarts, after the HMI page, in another browser.
   // A machine without one starts from its last session's setup.
@@ -271,7 +271,7 @@
     }
   }
 
-  /** Extended with PMC channels and no PMC bookmark: the first 8 ms of the PMC channels may be the last sampling's. */
+  /** Extended with PMC channels and no PMC trigger: the first 8 ms of the PMC channels may be the last sampling's. */
   const pmcStale = $derived(pmcStaleUs(toConfig()) > 0)
 
   function fromConfig(c?: Config) {
@@ -333,13 +333,13 @@
     if (bitCh && kinds.some((k) => k === 'pmcbyte' || k === 'pmcword') && (bitCh.signals ?? []).length > 8)
       p.push('PMC 바이트·워드 채널이 있으면 비트 채널의 신호는 8개까지입니다.')
     if (ext && f.trgSigOn && PMC_KINDS.some((k) => !k.trigger && f.trgSignal.trim().toUpperCase().startsWith(k.letter)))
-      p.push('T(타이머)·C(카운터)·Z 주소는 책갈피 신호로 쓸 수 없습니다.')
+      p.push('T(타이머)·C(카운터)·Z 주소는 트리거 신호로 쓸 수 없습니다.')
     if (ext && f.trgSigOn) {
-      if (!BIT.test(f.trgSignal.trim().toUpperCase())) p.push('책갈피 신호는 R9091.6 같은 PMC 비트 주소여야 합니다.')
-      if (!f.trgUp && !f.trgDown) p.push('책갈피를 남길 변화(0→1, 1→0)를 하나 이상 고르세요.')
+      if (!BIT.test(f.trgSignal.trim().toUpperCase())) p.push('트리거 신호는 R9091.6 같은 PMC 비트 주소여야 합니다.')
+      if (!f.trgUp && !f.trgDown) p.push('트리거로 표시할 변화(0→1, 1→0)를 하나 이상 고르세요.')
     }
     if (!ext && f.waitBlock && !(f.startSeq > 0)) p.push('시작 블록 번호를 넣으세요.')
-    if (ext && f.trgSeqOn && !(f.trgSeq > 0)) p.push('책갈피 블록 번호를 넣으세요.')
+    if (ext && f.trgSeqOn && !(f.trgSeq > 0)) p.push('트리거 블록 번호를 넣으세요.')
     return p
   })
 
@@ -369,8 +369,8 @@
     return `{unittype ${unit}, adr ${k} (${m[1]}), bit ${m[3] ?? 0}, no ${Number(m[2])}}`
   }
 
-  /** The bookmark example: a PMC system relay the PMC itself flips every 0.5 s. */
-  function bookmarkExample() {
+  /** The trigger example: a PMC system relay the PMC itself flips every 0.5 s. */
+  function triggerExample() {
     Object.assign(form, { trgSigOn: true, trgSignal: 'R9091.6', trgUnit: 1, trgUp: true, trgDown: true })
   }
 
@@ -402,7 +402,7 @@
       [
         'cnc_sdtstartsmpl2',
         `path ${f.path}, condition 0x${cond.toString(16).padStart(4, '0')}` +
-          (cond ? `, TRG_DATA {seq_no ${f.trgSeqOn ? f.trgSeq : 0}, pmc_trg ${f.trgSigOn ? pmcData(f.trgSignal, f.trgUnit) : '-'}}` : ' (책갈피 없음)'),
+          (cond ? `, TRG_DATA {seq_no ${f.trgSeqOn ? f.trgSeq : 0}, pmc_trg ${f.trgSigOn ? pmcData(f.trgSignal, f.trgUnit) : '-'}}` : ' (트리거 없음)'),
       ],
       ['cnc_sdtreadsmpl2', '반복 — trg 비트: SEQ / P_UP / P_DW 표시, STSM = 다 모음'],
       [
@@ -775,7 +775,7 @@
             <li>둘 다 <b>데이터 폴더의 <code>sdt-lab.db</code></b>에 IP·포트와 함께 저장됩니다. 설정 파일 <code>sdt-lab.toml</code>에는
               들어가지 않고, 넘겨주는 세션 파일에도 IP·포트는 없습니다.</li>
             <li>어느 목록이든 수집은 sdt-lab이 CNC에 직접 FOCAS2로 연결해서 합니다. 허브는 기계 목록과 축 이름을 알려 줄 뿐입니다.</li>
-            <li>고른 목록과 목록마다 고른 기계, 기계마다의 수집 설정(방식·주기·길이·책갈피·채널)은 <code>sdt-lab.db</code>에 저장되어, sdt-lab을 다시 시작하거나 다른 페이지에 갔다 와도, 다른 PC의 브라우저에서 열어도 그대로 나옵니다.</li>
+            <li>고른 목록과 목록마다 고른 기계, 기계마다의 수집 설정(방식·주기·길이·트리거·채널)은 <code>sdt-lab.db</code>에 저장되어, sdt-lab을 다시 시작하거나 다른 페이지에 갔다 와도, 다른 PC의 브라우저에서 열어도 그대로 나옵니다.</li>
           </ul>
         </HelpButton>
       </div>
@@ -892,14 +892,14 @@
             <tbody>
               <tr><th>모으는 것</th><td>서보·주축 데이터</td><td>서보·주축 데이터에 더해 <b>PMC 신호</b>(비트·바이트·워드)와 <b>CNC 정보</b>(O·N 번호)를 같은 시간축으로</td></tr>
               <tr><th>시작</th><td>즉시, 또는 지정한 블록(N 번호)이 실행될 때</td><td>늘 즉시</td></tr>
-              <tr><th>책갈피</th><td>없음</td><td>블록이 실행되거나 PMC 신호가 바뀐 순간을 CNC가 표시 (수집은 멈추지 않음)</td></tr>
+              <tr><th>트리거</th><td>없음</td><td>블록이 실행되거나 PMC 신호가 바뀐 순간을 CNC가 표시 (수집은 멈추지 않음)</td></tr>
               <tr><th>길이</th><td colspan="2">종료할 때까지, 또는 정한 점 수만큼</td></tr>
               <tr><th>되는 곳</th><td>0i-D, 0i-F, 30i-A, 30i-B, Power Motion i-A · Windows, Linux</td><td>0i-F, 30i-B · Windows만 (Linux 32비트 라이브러리에는 이 함수가 없음)</td></tr>
             </tbody>
           </table>
           <p>
             0i-F·30i-B를 Windows에서 쓰고 블록 N에서 시작할 필요가 없으면, 확장 방식이 서보·주축 데이터를 똑같이 모으면서 PMC 신호,
-            O·N 번호, 책갈피까지 줍니다. 기본 방식은 확장 함수가 없는 기종·라이브러리, 블록 N 시작, 그리고 확장 방식의 함정(PMC
+            O·N 번호, 트리거까지 줍니다. 기본 방식은 확장 함수가 없는 기종·라이브러리, 블록 N 시작, 그리고 확장 방식의 함정(PMC
             채널 순서, 실패 뒤 정리 등)이 필요 없는 단순한 수집에 씁니다.
           </p>
         </HelpButton>
@@ -932,7 +932,7 @@
         <select bind:value={form.path} disabled={locked}>
           {#each Array.from({ length: pathCount }, (_, i) => i + 1) as p (p)}<option value={p}>path {p}</option>{/each}
         </select>
-        <span class="hint">{ext ? '책갈피 블록 번호를 볼 계통' : '시작 블록 번호를 볼 계통'}</span>
+        <span class="hint">{ext ? '트리거 블록 번호를 볼 계통' : '시작 블록 번호를 볼 계통'}</span>
       </label>
 
       <div class="row">
@@ -954,13 +954,13 @@
       </div>
       <!-- in both modes (off in basic), so switching the mode does not move the page -->
       <div class="row">
-        <span>책갈피</span>
+        <span>트리거</span>
         <label class="opt"><input type="checkbox" bind:checked={form.trgSeqOn} disabled={locked || !ext} />블록 N</label>
         {#if form.trgSeqOn}<input type="number" class="wide" min="1" bind:value={form.trgSeq} disabled={locked || !ext} />{/if}
         {#if !ext}<span class="hint">확장 방식에서만</span>{/if}
-        <HelpButton title="책갈피 (FANUC 이름: 트리거)">
+        <HelpButton title="트리거">
           <p>
-            책갈피는 수집을 <b>시작하거나 멈추지 않습니다.</b> 수집은 "수집 시작"부터 "수집 종료"(또는 정한 점 수)까지 그대로
+            트리거는 이름과 달리 수집을 <b>시작하거나 멈추지 않습니다.</b> 수집은 "수집 시작"부터 "수집 종료"(또는 정한 점 수)까지 그대로
             이어지고, 조건이 맞는 순간 CNC가 그 자리에 표시를 남깁니다. 차트에는 점선, CSV에는 <code>trigger</code> 열로 나옵니다.
             긴 수집에서 보고 싶은 순간을 바로 찾는 데 씁니다.
           </p>
@@ -975,35 +975,35 @@
             CNC는 그 순간을 1 ms 단위로 같은 시간축에 찍어 줍니다.
           </p>
           <p>
-            시험해 보기: <b>R9091.6</b>은 PMC가 0.5초마다 저절로 0과 1을 바꾸는 시스템 릴레이라, 기계를 건드리지 않아도 책갈피가
+            시험해 보기: <b>R9091.6</b>은 PMC가 0.5초마다 저절로 0과 1을 바꾸는 시스템 릴레이라, 기계를 건드리지 않아도 트리거가
             0.5초마다 남습니다. PMC 신호 줄의 "예: R9091.6"을 누르면 채워집니다.
           </p>
-          <p>기본 방식에는 책갈피가 없고, 대신 블록 N에서 수집을 시작할 수 있습니다.</p>
+          <p>기본 방식에는 트리거가 없고, 대신 블록 N에서 수집을 시작할 수 있습니다.</p>
         </HelpButton>
       </div>
       <div class="row">
         <span></span>
         <label class="opt"><input type="checkbox" bind:checked={form.trgSigOn} disabled={locked || !ext} />PMC 신호</label>
         {#if form.trgSigOn}
-          <input type="text" class="addr" bind:value={form.trgSignal} placeholder="R9091.6" disabled={locked || !ext} aria-label="책갈피 PMC 주소" />
-          <select bind:value={form.trgUnit} disabled={locked || !ext} aria-label="책갈피 PMC 경로">
+          <input type="text" class="addr" bind:value={form.trgSignal} placeholder="R9091.6" disabled={locked || !ext} aria-label="트리거 PMC 주소" />
+          <select bind:value={form.trgUnit} disabled={locked || !ext} aria-label="트리거 PMC 경로">
             {#each PMC_UNITS as u (u)}<option value={u}>PMC{u}</option>{/each}
           </select>
           <label class="opt"><input type="checkbox" bind:checked={form.trgUp} disabled={locked || !ext} />상승 (0→1)</label>
           <label class="opt"><input type="checkbox" bind:checked={form.trgDown} disabled={locked || !ext} />하강 (1→0)</label>
         {/if}
-        <button type="button" class="link" onclick={bookmarkExample} disabled={locked || !ext}
-          title="PMC가 0.5초마다 저절로 바꾸는 신호: 기계를 건드리지 않고 책갈피 시험">예: R9091.6</button>
+        <button type="button" class="link" onclick={triggerExample} disabled={locked || !ext}
+          title="PMC가 0.5초마다 저절로 바꾸는 신호: 기계를 건드리지 않고 트리거 시험">예: R9091.6</button>
         <!-- in this row, so the warning does not move the page -->
         {#if pmcStale}
           <HelpButton title="PMC 채널의 처음 8 ms" label="⚠ PMC 처음 8 ms" warn>
             <p>
-              PMC 신호 책갈피 없이 확장 수집을 시작하면, PMC 채널의 <b>처음 8 ms</b>(1 ms면 8점, 0.25 ms면 32점)에
+              PMC 신호 트리거 없이 확장 수집을 시작하면, PMC 채널의 <b>처음 8 ms</b>(1 ms면 8점, 0.25 ms면 32점)에
               <b>앞 수집에서 같은 자리(io)가 받은 값</b>이 남아 옵니다. 앞에서 쓰지 않은 자리는 0입니다. 연구소 FANUC CNC 세 대(31i 시험대,
               31i-B5 포함)에서 모두 같았습니다(2026-12).
             </p>
             <p>
-              <b>PMC 신호 책갈피를 걸면</b> 처음부터 바른 값이 옵니다. 바뀌지 않는 신호를 걸어도 되고, 그러면 책갈피는 남지
+              <b>PMC 신호 트리거를 걸면</b> 처음부터 바른 값이 옵니다. 바뀌지 않는 신호를 걸어도 되고, 그러면 트리거는 남지
               않습니다.
             </p>
             <p>
@@ -1064,7 +1064,7 @@
       </ol>
       <div class="row add">
         <button class="ghost cmd" disabled={locked || form.channels.length >= MAX_CHANNELS} onclick={() => form.channels.push(newChannel())}>+ 채널 추가</button>
-        <!-- in both modes (off in basic), like the bookmarks -->
+        <!-- in both modes (off in basic), like the triggers -->
         <button class="ghost cmd" disabled={!ext || locked || form.channels.length >= MAX_CHANNELS || form.channels.some((c) => c.kind === 'pmcbit')}
           title={ext ? '' : '확장 방식에서만'} onclick={() => form.channels.push(newChannel('pmcbit'))}>+ PMC 비트</button>
         <button class="ghost cmd" disabled={!ext || locked || form.channels.length >= MAX_CHANNELS}
@@ -1198,7 +1198,7 @@
       {/if}
 
       {#if status?.events?.length}
-        <h3>책갈피 <small>cnc_sdtreadsmpl2 trg</small></h3>
+        <h3>트리거 <small>cnc_sdtreadsmpl2 trg</small></h3>
         <div class="scroll short">
           <table>
             <thead><tr><th>시점 (첫 샘플부터)</th><th>받은 시각</th><th>비트</th></tr></thead>

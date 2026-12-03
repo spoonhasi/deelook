@@ -126,7 +126,8 @@ func TestSamplingSetups(t *testing.T) {
 // (cnc_sdtsetchnl2 with the channels FOCAS_EXT lists in order: servo with
 // type FOCAS_TYPE, pmc = the FOCAS_PMC bit like Y0.4, cnc = path 1 N
 // number, byte/word = FOCAS_BYTE like F1; cnc_sdtstartsmpl2 marking the
-// PMC bit's rise and fall; FOCAS_DUMP=1 logs each channel's raw words).
+// PMC bit's rise and fall; FOCAS_DUMP=1 logs each channel's raw words),
+// readfail (what closes a basic sampling after a failed read).
 // ext found that a PMC bit channel must be the last one. Like sdt-lab, a
 // case sets its channels with claim, so it leaves another program's
 // sampling alone, and clears only its own at the end; recover is the one
@@ -407,6 +408,105 @@ func TestFeatures(t *testing.T) {
 			}
 			t.Logf("mark %#04x after point %d: %s", m.bits, m.end-1, w.String())
 		}
+	case "readfail":
+		// what closes a basic sampling after cnc_sdtreadsmpl failed. The
+		// reference (cnc_sdtendsmpl's page) says cnc_sdtendsmpl; sdt-lab has
+		// called cnc_sdtcancelsmpl. On its own connection, four 0.25 ms servo
+		// channels are read 8 at a time once a second, far slower than the
+		// CNC samples, until a read fails (EW_BUFFER, within FOCAS_WAIT
+		// seconds, default 180). Then FOCAS_STEP: end, cancel, endcancel (end,
+		// and cancel if end is refused) or none; FOCAS_REREAD=1 reads once
+		// more first. Then, as sdt-lab does, the channels are cleared and the
+		// handle freed. A fresh connection then sets up and samples, to see
+		// whether the CNC's sampler was left free; if not, it tries cancel,
+		// end and clear, and sets up again.
+		// On the 31i bench (2026-12-03) cancel closed it and the CNC sampled
+		// again at once (3 times, endcancel 2 times: end always EW_REJECT);
+		// end alone left the sampler stuck: every start timed out with
+		// EW_SOCKET until the CNC was switched off and on. Try end, or none
+		// (it closes the same way), only on a CNC that may be switched off
+		// and on.
+		ha, err := lib.Connect(host, uint16(port), 10*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := uint16(2 << 8)
+		chs := []Channel{{Type: 3, ChNo: 1, Axis: 1, Shift: q}, {Type: 0, ChNo: 2, Axis: 1, Shift: q},
+			{Type: 4, ChNo: 3, Axis: 1, Shift: q}, {Type: 1, ChNo: 4, Axis: 1, Shift: q}}
+		claim(t, ha, func() error { return ha.SetChannels(chs, Unlimited) })
+		if err := ha.Start(1, 0); err != nil {
+			t.Fatal(err)
+		}
+		r := ha.NewReader(len(chs), 8)
+		began := time.Now()
+		var failed error
+		reads := 0
+		for failed == nil && time.Since(began) < time.Duration(envInt("FOCAS_WAIT", 180))*time.Second {
+			time.Sleep(time.Second)
+			stat, err := r.Read()
+			reads++
+			if err != nil {
+				failed = err
+				t.Logf("read %d at %v failed: stat=%d counts=%v: %v", reads, time.Since(began).Round(time.Millisecond), stat, r.Counts, err)
+			}
+		}
+		if failed == nil {
+			t.Logf("no read failed in %v (%d reads); cancel %v, clear %v", time.Since(began).Round(time.Second), reads, ha.Cancel(), ha.ClearChannels())
+			r.Close()
+			ha.Free()
+			t.Skip("the CNC's buffer did not overflow: raise FOCAS_WAIT")
+		}
+		if os.Getenv("FOCAS_REREAD") != "" {
+			stat, err := r.Read()
+			t.Logf("read again: stat=%d counts=%v err=%v", stat, r.Counts, err)
+		}
+		r.Close()
+		switch step := os.Getenv("FOCAS_STEP"); step {
+		case "end":
+			t.Logf("end: %v", ha.End())
+		case "cancel":
+			t.Logf("cancel: %v", ha.Cancel())
+		case "endcancel":
+			if err := ha.End(); err != nil {
+				t.Logf("end: %v, then cancel: %v", err, ha.Cancel())
+			} else {
+				t.Logf("end: EW_OK")
+			}
+		case "none":
+			t.Logf("neither end nor cancel")
+		default:
+			t.Errorf("FOCAS_STEP %q: want end, cancel, endcancel or none", step)
+		}
+		t.Logf("clear: %v, free: %v", ha.ClearChannels(), ha.Free())
+
+		hp, err := lib.Connect(host, uint16(port), 10*time.Second)
+		if err != nil {
+			t.Fatalf("fresh connection: %v", err)
+		}
+		defer hp.Free()
+		one := []Channel{{Type: 3, ChNo: 1, Axis: 1}}
+		probe := func(when string) bool {
+			if err := hp.SetChannels(one, Unlimited); err != nil {
+				t.Logf("%s: setchnl %v", when, err)
+				return false
+			}
+			clr, set, start := hp.ClearChannels(), hp.SetChannels(one, Unlimited), hp.Start(1, 0)
+			pr := hp.NewReader(1, 1024)
+			defer pr.Close()
+			time.Sleep(300 * time.Millisecond)
+			stat, err := pr.Read()
+			t.Logf("%s: setchnl EW_OK, clrchnl %v, setchnl %v, start %v, read stat=%d count=%d err=%v; cancel %v, clear %v",
+				when, clr, set, start, stat, pr.Counts[0], err, hp.Cancel(), hp.ClearChannels())
+			return err == nil && pr.Counts[0] > 0
+		}
+		if probe("fresh connection") {
+			t.Logf("the sampler was left free")
+			return
+		}
+		t.Logf("recover: cancel %v, end %v, clear %v", hp.Cancel(), hp.End(), hp.ClearChannels())
+		if !probe("after recover") {
+			t.Errorf("the sampler is still busy: FOCAS_CASE=recover, or switch the CNC off and on")
+		}
 	case "names":
 		axes, spindles, paths, err := h.Names()
 		t.Logf("paths %d axes %q spindles %q err %v", paths, axes, spindles, err)
@@ -503,7 +603,7 @@ func TestFeatures(t *testing.T) {
 		}
 		points, _ := strconv.Atoi(os.Getenv("FOCAS_POINTS"))
 		if points == 0 {
-			points = 10000 // 8 or more; -1 (until stopped) works too, though only cnc_sdtsetchnl's reference page names it
+			points = 10000 // 8 or more; -1 (until stopped) works too, though some editions of the reference name it only on cnc_sdtsetchnl's page
 		}
 		claim(t, h, func() error { return h.SetChannels2(chs, int32(points)) })
 		if err := h.Start2(1, TrgUp|TrgDown, TrgData{Pmc: pmc}); err != nil {

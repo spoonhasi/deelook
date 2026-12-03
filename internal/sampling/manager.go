@@ -68,6 +68,7 @@ func (m *Manager) Start(ctx context.Context, id string, cfg Config) (Status, err
 	if err := cfg.Validate(); err != nil {
 		return Status{}, err
 	}
+	cfg.derive()
 	lib, err := m.needLib()
 	if err != nil {
 		return Status{}, err

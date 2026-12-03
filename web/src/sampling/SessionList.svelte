@@ -248,7 +248,7 @@
     <thead>
       <tr>
         <th></th><th>#</th><th>시작</th>{#if allMachines}<th>기계</th>{/if}<th>길이</th><th>방식</th><th>채널</th>
-        <th class="num">샘플/채널</th><th class="num">책갈피</th><th class="num">크기</th><th>상태</th><th></th>
+        <th class="num">샘플/채널</th><th class="num">트리거</th><th class="num">크기</th><th>상태</th><th></th>
       </tr>
     </thead>
     <tbody>

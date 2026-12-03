@@ -1,6 +1,41 @@
-// What the cnc_sdt* references (inventcom, revision 2026-03-24) say beyond
-// the data type tables (those come from the server), in Korean, so the
-// page answers what the reference pages would. Plus what sdt-lab measured.
+// What the cnc_sdt* references say beyond the data type tables (those come
+// from the server), in Korean, so the page answers what the reference pages
+// would. Plus what sdt-lab measured. The reference read is FANUC's, as
+// inventcom reproduces it online (revision 2026-03-24): a third party's
+// site, so it is linked, not copied (docs/cnc-sdt.md, "레퍼런스").
+
+/** inventcom's copy of FANUC's FOCAS reference. */
+export const REF_SITE = 'https://www.inventcom.net/fanuc-focas-library'
+
+/** The reference page of a cnc_sdt* call. These pages are missing from the
+ * site's function tables (checked 2026-12-03), so they are linked by address. */
+export const refUrl = (fn: string) => `${REF_SITE}/motor/${fn}`
+
+/** The calls, each with what sdt-lab measured beyond or against its
+ * reference page (docs/cnc-sdt.md, "함수별 레퍼런스와 실측"). */
+export const FUNCTIONS: { fn: string; mode: '기본' | '확장' | '둘 다'; does: string; measured: string }[] = [
+  { fn: 'cnc_sdtsetchnl', mode: '기본', does: '서보·주축 채널 설정',
+    measured: '다른 연결이 샘플링 중이어도 EW_REJECT: 레퍼런스대로 취소를 부르면 남의 샘플링을 끊을 수 있음. 남은 설정 위에 수가 다른 채널을 설정하면 EW_OK인데 읽기가 멈춤(받아들여지면 cnc_sdtclrchnl 뒤 다시 설정). 기계에 없는 장치의 종류도 0으로 받음.' },
+  { fn: 'cnc_sdtsetchnl2', mode: '확장', does: 'PMC 신호·CNC 정보까지 채널 설정',
+    measured: 'PMC 비트 채널은 맨 뒤 채널로(앞이면 데이터가 밀리고 trg까지 틀어짐, 레퍼런스에 없음). PMC 트리거가 없으면 처음 8 ms가 앞 수집의 값. CNC 정보는 다음 블록까지 0. PMC 바이트·워드는 31i 벤치에서 EW_VERSION.' },
+  { fn: 'cnc_sdtclrchnl', mode: '둘 다', does: '채널 설정 지우기',
+    measured: '다른 연결이 샘플링 중이면 EW_REJECT인데도 그 데이터를 끊음: 시작 전 정리로 부르지 말고, 자기 설정이 받아들여진 뒤와 끝낼 때만.' },
+  { fn: 'cnc_sdtstartsmpl', mode: '기본', does: '시작 (즉시 또는 블록 N부터)', measured: '레퍼런스와 다르게 동작한 것 없음.' },
+  { fn: 'cnc_sdtstartsmpl2', mode: '확장', does: '바로 시작, 트리거 조건',
+    measured: 'TRG_DATA는 헤더대로 포인터로 넘김(레퍼런스 선언은 값). 시작할 때 이미 1인 신호에는 상승이 표시되지 않음. 트리거는 수집을 시작·종료하지 않음.' },
+  { fn: 'cnc_sdtreadsmpl', mode: '기본', does: '읽기 (stat: -1 대기, 1 수집 중, 0 다 모음)',
+    measured: 'datanum은 워드 수가 아님: 0.25 ms 채널은 2×datanum워드까지 오니 버퍼는 채널마다 datanum×4워드. 한 번에 모든 채널 합쳐 570~690워드라 자주 읽어야 함. 실패하면(늦게 읽어 EW_BUFFER) cnc_sdtcancelsmpl로 닫음.' },
+  { fn: 'cnc_sdtreadsmpl2', mode: '확장', does: '읽기와 트리거 비트 (trg)',
+    measured: '트리거가 표시된 읽기의 마지막 점은 아직 바뀌기 전 값: 그 순간은 다음 읽기의 첫 점(레퍼런스는 마지막 데이터라고 함). 끝난 뒤 읽기는 0x8080. 실패하면 반드시 cnc_sdtendsmpl2.' },
+  { fn: 'cnc_sdtread1shot', mode: '기본', does: '수집 없이 지금 값 (최대 8채널)',
+    measured: '채널 설정이 필요해서 다른 연결이 샘플링 중이면 못 읽음. NC Guide는 모든 종류가 0.' },
+  { fn: 'cnc_sdtendsmpl', mode: '기본', does: '다 모은 뒤 끝내기',
+    measured: '읽기 실패(EW_BUFFER) 뒤에는 EW_REJECT로 거절됨. 레퍼런스대로 이것만 부르고 닫자 31i 벤치의 샘플러가 멈춤(새 시작이 모두 EW_SOCKET, CNC 전원을 껐다 켜야 풀림): 읽기 실패 뒤에는 cnc_sdtcancelsmpl.' },
+  { fn: 'cnc_sdtendsmpl2', mode: '확장', does: '끝내기 (다 모으기 전 멈춤도)',
+    measured: '끝나는 모든 길에서 불러야 함: 빠뜨리면 실기는 CNC 전원을 껐다 켜야 풀림. 다른 연결이 남긴 세션은 실기에서 닫지 못함(NC Guide는 닫힘).' },
+  { fn: 'cnc_sdtcancelsmpl', mode: '기본', does: '다 모으기 전에 멈춤',
+    measured: '읽기 실패(EW_BUFFER) 뒤에 닫는 것은 이것(레퍼런스는 cnc_sdtendsmpl): 바로 다시 수집할 수 있었음. 같은 프로세스의 다른 핸들에서 부르면 그 핸들의 샘플링을 취소(EW_OK). 다른 프로세스에서는 EW_REJECT이고 상대는 그대로.' },
+]
 
 /** PMC address kinds in PMC_DATA.adr order (0..13). */
 export const PMC_KINDS: { letter: string; meaning: string; trigger: boolean; note?: string }[] = [
@@ -55,7 +90,7 @@ const EXPLAIN: Explain[] = [
   { code: 'EW_REJECT', fns: ['cnc_sdtsetchnl', 'cnc_sdtsetchnl2'], text: '이미 샘플링 중 (다른 연결·프로그램 포함). sdt-lab은 그 샘플링을 끊지 않으니 그쪽이 끝난 뒤에 다시. Servo Guide를 쓰는 중이어도 거부됨' },
   { code: 'EW_REJECT', text: 'CNC가 실행을 거부함. Servo Guide(Mate)를 쓰는 중이면 cnc_sdt* 전체가 거부됨' },
   { code: 'EW_DATA', fns: ['cnc_sdtstartsmpl'], text: '채널 설정이 안 되었거나 틀림' },
-  { code: 'EW_DATA', fns: ['cnc_sdtstartsmpl2'], text: '책갈피(트리거) 조건(condition)이 틀림' },
+  { code: 'EW_DATA', fns: ['cnc_sdtstartsmpl2'], text: '트리거 조건(condition)이 틀림' },
   { code: 'EW_DATA', detail: 3, text: '총 점 수(datanum)가 8 미만' },
   { code: 'EW_DATA', detail: 4, text: '지정한 채널의 서보 모터·주축·PMC 신호를 쓸 수 없음 (축이 없거나, DSP당 서보 4채널·앰프당 주축 2채널 초과 등)' },
   { code: 'EW_DATA', detail: 20, text: '데이터 종류(type)가 틀림 — 이 서보·주축 소프트웨어에 없는 종류일 수 있음' },

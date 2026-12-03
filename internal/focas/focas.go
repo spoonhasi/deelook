@@ -9,6 +9,13 @@
 // A library handle belongs to the OS thread that allocated it (FOCAS2 spec,
 // "Library handle"), so a Handle must only be used from the goroutine that
 // called Connect, and that goroutine must hold runtime.LockOSThread.
+//
+// FANUC's reference for these calls can be read online as inventcom
+// reproduces it (a third party's site, revision 2026-03-24; the text is
+// FANUC's): each function below links its page. The cnc_sdt* pages are
+// https://www.inventcom.net/fanuc-focas-library/motor/<function>, which the
+// site's function tables leave out. Where the CNCs behaved otherwise, the
+// comment says so; docs/cnc-sdt.md ("함수별 레퍼런스와 실측") has them all.
 package focas
 
 import (
@@ -19,7 +26,8 @@ import (
 	"unsafe"
 )
 
-// Return codes of the FOCAS2 functions (Fwlib64.h).
+// Return codes of the FOCAS2 functions (Fwlib64.h). All of them, with what
+// they mean: https://www.inventcom.net/fanuc-focas-library/general/errcode
 const (
 	EW_OK       = 0
 	EW_FUNC     = 1
@@ -196,6 +204,7 @@ func (l *Lib) call(name string, args ...uintptr) int16 {
 
 // Handle is a library handle for one CNC, usable only from the goroutine
 // (locked OS thread) that called Connect.
+// Reference: https://www.inventcom.net/fanuc-focas-library/general/handle
 type Handle struct {
 	lib *Lib
 	h   uint16
@@ -257,7 +266,11 @@ func (h *Handle) check(fn string, rc int16, detail bool) error {
 // (then End).
 const Unlimited = -1
 
-// SetChannels sets the sampling channels (cnc_sdtsetchnl).
+// SetChannels sets the sampling channels (cnc_sdtsetchnl). EW_REJECT, which
+// the reference reads as "sampling already started, cancel or end it
+// first", also comes while another connection samples: cancelling then may
+// cut that one short (see the sampling package's claim).
+// Reference: https://www.inventcom.net/fanuc-focas-library/motor/cnc_sdtsetchnl
 func (h *Handle) SetChannels(chs []Channel, points int32) error {
 	rc := h.lib.call("cnc_sdtsetchnl", uintptr(h.h), uintptr(int16(len(chs))), uintptr(points),
 		uintptr(unsafe.Pointer(&chs[0])))
@@ -265,7 +278,11 @@ func (h *Handle) SetChannels(chs []Channel, points int32) error {
 	return h.check("cnc_sdtsetchnl", rc, true)
 }
 
-// ClearChannels clears the channel setting (cnc_sdtclrchnl).
+// ClearChannels clears the channel setting (cnc_sdtclrchnl). While another
+// connection samples it answers EW_REJECT and still cuts that one's data
+// (31i bench, from another process too): call it only on channels this
+// connection set.
+// Reference: https://www.inventcom.net/fanuc-focas-library/motor/cnc_sdtclrchnl
 func (h *Handle) ClearChannels() error {
 	return h.check("cnc_sdtclrchnl", h.lib.call("cnc_sdtclrchnl", uintptr(h.h)), true)
 }
@@ -273,23 +290,34 @@ func (h *Handle) ClearChannels() error {
 // Start starts sampling on path (cnc_sdtstartsmpl): at once with seq 0,
 // else when the block with sequence number seq runs (Read reports -1 until
 // then).
+// Reference: https://www.inventcom.net/fanuc-focas-library/motor/cnc_sdtstartsmpl
 func (h *Handle) Start(path int16, seq int32) error {
 	return h.check("cnc_sdtstartsmpl", h.lib.call("cnc_sdtstartsmpl", uintptr(h.h), uintptr(path), uintptr(seq)), true)
 }
 
 // Cancel stops sampling (cnc_sdtcancelsmpl); usable while waiting or sampling.
+// From another handle of the same process it cancels that handle's
+// sampling (EW_OK); from another process it is refused (31i bench).
+// It is also what closes a sampling whose Read failed (EW_BUFFER): the CNC
+// then samples again at once (31i bench, FOCAS_CASE=readfail).
+// Reference: https://www.inventcom.net/fanuc-focas-library/motor/cnc_sdtcancelsmpl
 func (h *Handle) Cancel() error {
 	return h.check("cnc_sdtcancelsmpl", h.lib.call("cnc_sdtcancelsmpl", uintptr(h.h)), true)
 }
 
 // End closes a sampling the CNC finished (cnc_sdtendsmpl), after Read
-// reported stat 0.
+// reported stat 0. The reference also asks for it after a failed Read, but
+// there the 31i bench refused it (EW_REJECT), and the sampling left open
+// stuck the CNC's sampler until it was switched off and on: after a
+// failed Read, Cancel.
+// Reference: https://www.inventcom.net/fanuc-focas-library/motor/cnc_sdtendsmpl
 func (h *Handle) End() error {
 	return h.check("cnc_sdtendsmpl", h.lib.call("cnc_sdtendsmpl", uintptr(h.h)), true)
 }
 
 // ReadOnce reads the present value of each set channel (cnc_sdtread1shot)
 // without sampling: SetChannels first.
+// Reference: https://www.inventcom.net/fanuc-focas-library/motor/cnc_sdtread1shot
 func (h *Handle) ReadOnce() ([8]uint16, error) {
 	var data [8]uint16
 	rc := h.lib.call("cnc_sdtread1shot", uintptr(h.h), uintptr(unsafe.Pointer(&data[0])))
@@ -360,7 +388,10 @@ func (l *Lib) Extended() bool {
 }
 
 // SetChannels2 sets channels that may carry PMC signals or CNC
-// information (cnc_sdtsetchnl2). Read them with Reader.Read2.
+// information (cnc_sdtsetchnl2). Read them with Reader.Read2. A PMC bit
+// channel must be the last one set, which the reference does not say: the
+// sampling package's focasChannels2 orders them.
+// Reference: https://www.inventcom.net/fanuc-focas-library/motor/cnc_sdtsetchnl2
 func (h *Handle) SetChannels2(chs []Channel2, points int32) error {
 	rc := h.lib.call("cnc_sdtsetchnl2", uintptr(h.h), uintptr(int16(len(chs))), uintptr(points),
 		uintptr(unsafe.Pointer(&chs[0])))
@@ -371,13 +402,17 @@ func (h *Handle) SetChannels2(chs []Channel2, points int32) error {
 // Start2 starts sampling at once and has the CNC mark the moment the
 // conditions (TrgSeq, TrgUp, TrgDown bits) come true (cnc_sdtstartsmpl2).
 // The header passes TRG_DATA by pointer, whatever the reference page says.
+// Reference: https://www.inventcom.net/fanuc-focas-library/motor/cnc_sdtstartsmpl2
 func (h *Handle) Start2(path int16, condition uint16, trg TrgData) error {
 	rc := h.lib.call("cnc_sdtstartsmpl2", uintptr(h.h), uintptr(path), uintptr(condition), uintptr(unsafe.Pointer(&trg)))
 	runtime.KeepAlive(&trg)
 	return h.check("cnc_sdtstartsmpl2", rc, true)
 }
 
-// End2 closes a cnc_sdtstartsmpl2 sampling (cnc_sdtendsmpl2).
+// End2 closes a cnc_sdtstartsmpl2 sampling (cnc_sdtendsmpl2), also one not
+// finished yet. Every way out of an extended sampling must call it: one left
+// without it stays stuck on a real 31i until the CNC is switched off.
+// Reference: https://www.inventcom.net/fanuc-focas-library/motor/cnc_sdtendsmpl2
 func (h *Handle) End2() error {
 	return h.check("cnc_sdtendsmpl2", h.lib.call("cnc_sdtendsmpl2", uintptr(h.h)), true)
 }
@@ -421,6 +456,8 @@ func (h *Handle) NewReader(n, datanum int) *Reader {
 
 // Read fetches what the CNC has sampled since the last call
 // (cnc_sdtreadsmpl). stat: -1 waiting to start, 1 sampling, 0 ended.
+// Reference (its datanum: see wordsPerPoint):
+// https://www.inventcom.net/fanuc-focas-library/motor/cnc_sdtreadsmpl
 func (r *Reader) Read() (stat int16, err error) {
 	rc := r.h.lib.call("cnc_sdtreadsmpl", uintptr(r.h.h), uintptr(unsafe.Pointer(&stat)),
 		uintptr(r.datanum), uintptr(unsafe.Pointer(&r.desc[0])))
@@ -430,7 +467,9 @@ func (r *Reader) Read() (stat int16, err error) {
 // Read2 is Read for a cnc_sdtstartsmpl2 sampling (cnc_sdtreadsmpl2). trg
 // holds the trigger bits that came true; such a read stops just before the
 // moment, so its last point is still the old state and the next read's
-// first point the first at the new one. TrgEnded once all points were taken.
+// first point the first at the new one (the reference takes the last point
+// for the moment). TrgEnded once all points were taken.
+// Reference: https://www.inventcom.net/fanuc-focas-library/motor/cnc_sdtreadsmpl2
 func (r *Reader) Read2() (trg uint16, err error) {
 	rc := r.h.lib.call("cnc_sdtreadsmpl2", uintptr(r.h.h), uintptr(unsafe.Pointer(&trg)),
 		uintptr(r.datanum), uintptr(unsafe.Pointer(&r.desc[0])))

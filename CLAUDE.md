@@ -47,6 +47,8 @@ sdt-lab은 다른 개발자에게 **FANUC 고속 샘플링(FOCAS2 `cnc_sdt*`)의
   - 모드나 목록이 바뀌어도 컨트롤은 자리에 그대로 둡니다. 숨길 때는 `visibility: hidden`을 씁니다.
   - 안내는 한 줄로 쓰고, 긴 설명은 "?" 버튼 모달로 뺍니다.
   - 컨트롤 높이는 32px로 맞춥니다.
+- **용어는 FANUC 이름을 씁니다.** `cnc_sdtstartsmpl2`가 표시하는 순간은 "트리거"라고 씁니다(2026-12-03 사용자 결정, 그 전에는
+  화면에서 "책갈피"). 수집을 시작·종료하지 않는다는 것은 설명에서 밝힙니다.
 - FOCAS2 라이브러리 업로드는 **라이브러리가 없을 때만** 받습니다. SHA-256 허용 목록(`internal/sampling/library.go`)에 있는 파일만 받습니다.
 - 화면 상태(채널 구성 등)는 서버의 `sdt-lab.db`에 저장합니다(`GET/PUT /api/ui/{key}`). 재시작해도, 다른 탭을 다녀와도 그대로입니다.
 - **HTTP 라우트**: Go 1.22 `ServeMux` 패턴이 겹치면 등록할 때 panic이 납니다. 라우트를 추가하면 `TestRoutes`가 잡습니다.
@@ -55,14 +57,22 @@ sdt-lab은 다른 개발자에게 **FANUC 고속 샘플링(FOCAS2 `cnc_sdt*`)의
 
 [docs/cnc-sdt.md](docs/cnc-sdt.md)에 모아 두었습니다: 함정 표(함정 → 증상 → 할 일 → 코드 → 확인한 곳), 호출 순서, 다른 언어로
 옮길 때, 실측 기록. README에는 요약과 링크만 둡니다. 새로 확인한 사실은 날짜·기계·횟수와 함께 그 문서의 "실측 기록"에 더하고,
-함정이면 표에도 넣습니다. 같은 내용이 화면의 `cnc_sdt*` 안내 패널(`web/src/sampling/Reference.svelte`)과 코드 주석에도 있으니
-함께 맞춥니다. 문서에 기계 주소는 쓰지 않고 "31i 벤치", "연구소의 다른 FANUC 기계"로 부릅니다. 자주 걸리는 것:
+함정이면 표에도 넣습니다. 같은 내용이 화면의 `cnc_sdt*` 안내 패널(`web/src/sampling/Reference.svelte`, `reference.ts`)과
+코드 주석에도 있으니 함께 맞춥니다. 문서에 기계 주소는 쓰지 않고 "31i 벤치", "연구소의 다른 FANUC 기계"로 부릅니다.
+
+**레퍼런스 링크**(2026-12-03 사용자 결정): inventcom이 옮겨 둔 FANUC 레퍼런스에 링크합니다.
+`https://www.inventcom.net/fanuc-focas-library/motor/<함수>`(사이트의 함수 목록 표에는 없는 주소, 2026-03-24 판), 핸들은
+`general/handle`, 반환 코드는 `general/errcode`. 제3자 사이트이고 저작권은 FANUC에 있으므로 링크만 걸고 글은 옮기지 않으며(한국어
+요약만), 그렇다고 밝힙니다. 링크는 docs의 "함수별 레퍼런스와 실측", `reference.ts`의 `FUNCTIONS`, `focas.go` 주석에 있으니
+주소가 바뀌면 셋을 함께 고칩니다. 자주 걸리는 것:
 
 - 확장 수집은 끝나는 모든 길에서 `cnc_sdtendsmpl2`로 닫습니다. 안 그러면 실기는 CNC 전원을 껐다 켜야 풀립니다.
+- 기본 수집의 읽기가 실패하면 `cnc_sdtcancelsmpl`로 닫습니다. 레퍼런스의 `cnc_sdtendsmpl`은 `EW_REJECT`이고, 그대로 닫으면
+  31i 벤치의 샘플러가 멈춰 전원을 껐다 켜야 풀렸습니다(함정 22). 그래서 `FOCAS_CASE=readfail`의 `end`는 함부로 돌리지 않습니다.
 - 읽기 버퍼는 채널마다 datanum×4워드입니다(`wordsPerPoint`). `cnc_sdtreadsmpl`의 datanum은 워드 수가 아닙니다.
 - 시작 전 정리로 `cnc_sdtclrchnl`·`cnc_sdtcancelsmpl`을 부르지 않습니다(다른 연결의 샘플링을 끊음). 설정부터 시도합니다(`claim`).
-- 책갈피("트리거")는 수집을 시작하거나 멈추지 않습니다. 시작할 때 이미 1인 신호는 표시되지 않습니다. 책갈피가 표시된 읽기는 그 순간
-  바로 앞에서 끝나므로, 책갈피 위치는 다음 읽기의 첫 점입니다(`mark(trg, read0, …)`).
+- 트리거는 수집을 시작하거나 멈추지 않습니다. 시작할 때 이미 1인 신호는 표시되지 않습니다. 트리거가 표시된 읽기는 그 순간
+  바로 앞에서 끝나므로, 트리거 위치는 다음 읽기의 첫 점입니다(`mark(trg, read0, …)`).
 - PMC 비트 채널은 CNC에 맨 뒤로 보냅니다. 앞에 두면 데이터가 밀립니다.
 - 점 수를 정한 확장 수집은 끝이 0으로 옵니다. 그래서 16점 더 요청하고 버립니다(`endPad`).
 - O/N 번호 채널은 다음 블록이 시작될 때까지 0입니다.
@@ -75,8 +85,9 @@ Go 1.25(`GOTOOLCHAIN=local`), Node 24, Svelte 5(runes), Vite. Windows에서는 G
 ```bash
 go vet ./... && go test ./...                # 실제 CNC가 필요한 테스트는 환경 변수를 줄 때만 돔 (README "개발")
 cd web && npm run build                      # 화면 → web/dist (Go가 embed)
-cd web && npm run dev                        # 화면 개발 서버, /api는 :8181로
-go run . -data sdt-lab-data                  # 서버 (:8181), 콘솔 창과 함께; .claude/launch.json 의 "sdt-lab"
+cd web && npm run dev                        # 화면을 고치는 동안만: 바로 반영되는 화면, /api·/help는 :8181로
+go run . -fwlib fwlib/windows-x64/Fwlib64.dll -data sdt-lab-data   # 서버 (:8181), 콘솔 창과 함께; .claude/launch.json 의 "sdt-lab"
+                                             # go run의 실행 파일은 임시 폴더라 -fwlib 없이는 라이브러리를 못 찾음(수집 안 됨)
                                              # build.sh 뒤의 창 없는 exe(트레이)는 launch.json 의 "sdt-lab-tray"
 ./notices.sh                                 # THIRD_PARTY_NOTICES.md 다시 만들기 (의존성을 바꾸면; TestNotices가 잡음)
 ./build.sh                                   # bin/ 아래 windows-amd64, linux-386, linux-arm

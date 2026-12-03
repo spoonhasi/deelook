@@ -4,7 +4,9 @@
   // CNCs that have the calls, so nobody has to look them up elsewhere.
   // A data row's + adds a channel of that type.
   import type { DataType, Kind, Types, Unit } from './api'
-  import { ERROR_TABLE, MAX_POINTS, PMC_KINDS, PMC_UNITS, SUPPORTED } from './reference'
+  import { ERROR_TABLE, FUNCTIONS, MAX_POINTS, PMC_KINDS, PMC_UNITS, REF_SITE, refUrl, SUPPORTED } from './reference'
+
+  const DOCS = 'https://github.com/spoonhasi/sdt-lab/blob/main/docs/cnc-sdt.md'
 
   let {
     types,
@@ -21,6 +23,7 @@
     { id: 'spindle', label: '주축 데이터 (0–21)' },
     { id: 'cnc', label: 'CNC 정보' },
     { id: 'pmc', label: 'PMC 신호' },
+    { id: 'functions', label: '함수와 레퍼런스' },
     { id: 'rules', label: '설정 규칙' },
     { id: 'errors', label: '오류 코드' },
     { id: 'cncs', label: '지원 기종' },
@@ -104,18 +107,18 @@
             <li>type과 시프트는 무시됩니다. 주소는 PMC_DATA {'{'}unittype, adr, bit, no{'}'}로 줍니다 (바이트·워드는 bit 0).</li>
             <li>unittype이 0인 칸부터 뒤는 무시됩니다.</li>
           </ul>
-          <h3>트리거 = 책갈피 (cnc_sdtstartsmpl2)</h3>
+          <h3>트리거 (cnc_sdtstartsmpl2)</h3>
           <ul>
             <li>condition 비트: SEQ = 블록 N 실행, P_UP = 신호 0→1 (상승), P_DW = 신호 1→0 (하강). 변화 전부를 보려면 P_UP과 P_DW 둘 다.</li>
             <li>TRG_DATA {'{'}seq_no, pmc_trg{'}'}: 블록 번호와 PMC 비트 하나. 블록 번호는 path로 정한 계통에서 봅니다.</li>
-            <li>트리거는 샘플링을 시작·종료하지 않고 그 순간에 표시만 남깁니다(그래서 sdt-lab 화면에서는 책갈피라고 부릅니다). cnc_sdtreadsmpl2의 trg에 표시되고, 그 읽기는 그 순간 바로 앞에서 끝나 다음 읽기의 첫 점이 바뀐 뒤의 첫 점입니다 (31i 벤치 실측). sdt-lab은 책갈피를 그 점에 둡니다.</li>
-            <li>T(타이머)·C(카운터) 주소는 책갈피(트리거) 신호로 쓸 수 없습니다 (Z도 목록에 없음).</li>
+            <li>트리거는 이름과 달리 샘플링을 시작·종료하지 않고 그 순간에 표시만 남깁니다. cnc_sdtreadsmpl2의 trg에 표시되고, 그 읽기는 그 순간 바로 앞에서 끝나 다음 읽기의 첫 점이 바뀐 뒤의 첫 점입니다 (31i 벤치 실측). sdt-lab은 트리거를 그 점에 둡니다.</li>
+            <li>T(타이머)·C(카운터) 주소는 트리거 신호로 쓸 수 없습니다 (Z도 목록에 없음).</li>
           </ul>
         </div>
         <div>
           <h3>주소 종류 (adr)</h3>
           <table>
-            <thead><tr><th>adr</th><th>주소</th><th>뜻</th><th>책갈피</th></tr></thead>
+            <thead><tr><th>adr</th><th>주소</th><th>뜻</th><th>트리거</th></tr></thead>
             <tbody>
               {#each PMC_KINDS as k, i (k.letter)}
                 <tr><td class="num">{i}</td><td><code>{k.letter}</code></td><td>{k.meaning}{#if k.note} <span class="hint">({k.note})</span>{/if}</td><td>{k.trigger ? '가능' : '불가'}</td></tr>
@@ -130,6 +133,32 @@
           </table>
         </div>
       </div>
+    {:else if tab === 'functions'}
+      <p class="hint">
+        함수 이름을 누르면 FANUC 레퍼런스가 새 탭에 열립니다. 독일 회사 inventcom이 옮겨 둔 페이지로, sdt-lab과 관계없는 사이트입니다
+        (저작권 FANUC, 정본은 라이브러리와 함께 오는 매뉴얼). 오른쪽 열은 sdt-lab이 실기에서 확인한 것이고, 근거는 저장소의
+        <a href="{DOCS}#함수별-레퍼런스와-실측" target="_blank" rel="noreferrer">docs/cnc-sdt.md</a>에 있습니다.
+      </p>
+      <div class="scroll">
+        <table class="fns-table">
+          <thead><tr><th>함수</th><th>방식</th><th>하는 일</th><th>레퍼런스와 다른 것, 알아 둘 것 (sdt-lab 실측)</th></tr></thead>
+          <tbody>
+            {#each FUNCTIONS as f (f.fn)}
+              <tr>
+                <td><a href={refUrl(f.fn)} target="_blank" rel="noreferrer"><code>{f.fn}</code></a></td>
+                <td>{f.mode}</td>
+                <td>{f.does}</td>
+                <td>{f.measured}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">
+        모든 함수: <a href="{REF_SITE}/general/handle" target="_blank" rel="noreferrer">라이브러리 핸들</a>은 그것을 얻은 스레드에서만
+        씁니다 (리눅스는 그 스레드에서 cnc_startupprocess도). 함수 페이지에 없는 반환 코드는
+        <a href="{REF_SITE}/general/errcode" target="_blank" rel="noreferrer">반환 코드 목록</a>에 있습니다.
+      </p>
     {:else if tab === 'rules'}
       <div class="cols2">
         <div>
@@ -152,7 +181,7 @@
         <div>
           <h3>점 수 (datanum)</h3>
           <ul>
-            <li>8 이상, 또는 -1 = 제한 없음. -1은 cnc_sdtsetchnl 레퍼런스에만 있지만 cnc_sdtsetchnl2에서도 됩니다 (실측). sdt-lab의 "종료할 때까지"가 -1입니다.</li>
+            <li>8 이상, 또는 -1 = 제한 없음. -1은 cnc_sdtsetchnl2에서도 됩니다 (실측, 레퍼런스 판에 따라 그 페이지에는 없기도 함). sdt-lab의 "종료할 때까지"가 -1입니다.</li>
             <li>채널마다 그 주기로 모은 샘플 수입니다. 0.25 ms로 2000점이면 0.5초에 끝납니다 (실측).</li>
             <li>수집하는 동안 계속 읽으면 제한이 없습니다. 다 모은 뒤 한꺼번에 읽는다면 채널 수에 따라 최대:</li>
           </ul>
@@ -165,7 +194,7 @@
             <li>cnc_sdtstartsmpl(path 1~10, seq_no): 0이면 즉시, N이면 그 시퀀스 번호 블록이 실행될 때 시작.</li>
             <li>cnc_sdtreadsmpl의 stat: -1 시작 대기, 1 수집 중 (데이터 더 있음), 0 끝 → cnc_sdtendsmpl.</li>
             <li>cnc_sdtreadsmpl(2)의 datanum은 워드 수가 아닙니다 (8워드 단위로 읽으니 8의 배수로). 0.25 ms 채널은 한 번에 2×datanum워드까지 오므로 버퍼는 채널마다 그 이상으로 잡습니다 (sdt-lab은 datanum×4워드, 2배 여유). CNC 안의 버퍼가 차면 EW_BUFFER.</li>
-            <li>cnc_sdtcancelsmpl: 시작 전·수집 중 언제든 취소. 읽기 오류 뒤에는 기본이면 cnc_sdtcancelsmpl, 확장이면 반드시 cnc_sdtendsmpl2. 같은 프로세스의 다른 핸들이 부르면 그 핸들의 기본 샘플링도 취소합니다 (다른 프로세스에서는 EW_REJECT, 31i 실측).</li>
+            <li>cnc_sdtcancelsmpl: 시작 전·수집 중 언제든 취소. 읽기 오류 뒤에는 기본이면 반드시 cnc_sdtcancelsmpl (레퍼런스의 cnc_sdtendsmpl은 EW_REJECT로 거절되고, 그대로 닫으면 31i 벤치의 샘플러가 멈춰 전원을 껐다 켜야 풀림), 확장이면 반드시 cnc_sdtendsmpl2. 같은 프로세스의 다른 핸들이 부르면 그 핸들의 기본 샘플링도 취소합니다 (다른 프로세스에서는 EW_REJECT, 31i 실측).</li>
             <li>cnc_sdtstartsmpl2는 바로 시작하므로 곧바로 cnc_sdtreadsmpl2로 읽기 시작합니다. trg의 STSM = 다 모음.</li>
             <li>cnc_sdtread1shot: cnc_sdtsetchnl로 설정한 채널(최대 8)의 지금 값.</li>
             <li>채널 수를 바꾸려면 먼저 cnc_sdtclrchnl. 다른 연결이 남긴 설정 위에 수가 다른 채널을 설정하면 설정·시작은 되지만 읽기가 멈추거나 프로세스가 죽습니다 (31i 실측).</li>
@@ -173,7 +202,8 @@
         </div>
       </div>
     {:else if tab === 'errors'}
-      <p class="hint">EW_DATA·EW_REJECT의 숫자는 cnc_getdtailerr가 주는 상세 번호(detail)입니다. sdt-lab의 오류 메시지에는 이 설명이 함께 붙습니다.</p>
+      <p class="hint">EW_DATA·EW_REJECT의 숫자는 cnc_getdtailerr가 주는 상세 번호(detail)입니다. sdt-lab의 오류 메시지에는 이 설명이 함께 붙습니다.
+        모든 반환 코드는 <a href="{REF_SITE}/general/errcode" target="_blank" rel="noreferrer">레퍼런스의 반환 코드 목록</a>에 있습니다.</p>
       <div class="scroll">
         <table>
           <thead><tr><th>코드</th><th>detail</th><th>함수</th><th>뜻</th></tr></thead>
@@ -199,20 +229,20 @@
         <li>FOCAS2 라이브러리: Windows Fwlib64에는 두 계열 다, 리눅스 32비트 라이브러리(FOCAS2 Library, FANUC 품번 A08B-9010-J555)에는 기본 계열만 있습니다.</li>
       </ul>
     {:else}
-      <p class="hint">함정마다 할 일을 정리한 표, 호출 순서, 다른 언어로 옮길 때의 주의는 저장소의
-        <a href="https://github.com/spoonhasi/sdt-lab/blob/main/docs/cnc-sdt.md" target="_blank" rel="noreferrer">docs/cnc-sdt.md</a>에 있습니다.</p>
+      <p class="hint">함정마다 할 일을 정리한 표, 호출 순서, 함수별 레퍼런스와 실측, 다른 언어로 옮길 때의 주의는 저장소의
+        <a href={DOCS} target="_blank" rel="noreferrer">docs/cnc-sdt.md</a>에 있습니다.</p>
       <ul class="measured">
         <li><b>PMC 비트 채널은 맨 마지막이어야 합니다.</b> 앞에 두면 뒤 채널 데이터가 8워드마다 2워드씩 밀리고, 그 값이 trg로 새어 나와
           꾸준히 1인 신호가 SEQ로 읽힙니다 (31i 벤치·NC Guide, Fwlib64 6.9·7.3). sdt-lab은 자동으로 마지막에 보냅니다.</li>
         <li>trg 비트 위치: SEQ 0x0001, P_UP 0x0002, P_DW 0x0004, STSM 0x8000. 끝난 뒤의 읽기는 0x8080.</li>
         <li>시작할 때 이미 1인 신호에는 P_UP이 찍히지 않습니다. 늘 1인 신호로 31i 벤치·NC Guide에서 각 10번 해 봐도 0번이었고, 0.5초마다 바뀌는 R9091.6은 모든 변화가 찍혔습니다. 점 수를 정한 수집 끝의 PMC 0점들도 P_DW로 찍히지 않습니다.</li>
-        <li>블록 N 책갈피(트리거)는 N 번호 채널이 바뀌기 몇 ms 전에 찍힙니다 (N 번호는 4 ms마다 갱신).</li>
+        <li>블록 N 트리거는 N 번호 채널이 바뀌기 몇 ms 전에 찍힙니다 (N 번호는 4 ms마다 갱신).</li>
         <li>NC Guide 0i-F는 서보 0~46번·주축 0~21번 모든 종류를 받고 값은 모두 0입니다. 31i 벤치(30i-B)도 모든 종류를 받았고(현재값·수집 모두), 그 기계에 없는 장치의 종류는 거부되지 않고 0으로 옵니다. 되는지는 값이 의미 있게 나오는지로 봐야 합니다.</li>
         <li>점 수를 정한 확장 수집이 끝나면 PMC·CNC 정보 채널의 마지막 몇 점(4~8점)이 0으로 옵니다(1 ms에서는 서보 채널도 4점, 0.25 ms에서는 0~2점). sdt-lab은 CNC에 16점 더 요청하고 끝의 16점을 버려서, 저장되는 데이터에는 이 0이 없습니다(datanum = 정한 점 수 + 16).</li>
         <li>CNC 정보 채널(O·N 번호)은 수집을 시작한 뒤 <b>다음 블록이 시작될 때까지 0</b>으로 옵니다. 그 전부터 실행 중이던 블록의 번호는 나오지 않습니다. 1초짜리 블록이면 0~1초, 블록이 길면(긴 절삭, 휴지) 그만큼 깁니다. 프로그램이 돌지 않으면 계속 0입니다. PMC 채널은 처음부터 값이 오지만, PMC 트리거가 없으면 처음 8 ms는 앞 수집의 값입니다.</li>
-        <li>cnc_sdtreadsmpl2 오류 뒤 cnc_sdtendsmpl2를 안 부르면 CNC 샘플러가 멈춰 NC Guide가 새 연결까지 거부했습니다. NC Guide는 다른 연결의 cnc_sdtendsmpl2로 닫히지만, <b>실기(31i 벤치)는 확장 수집 중에 프로세스가 죽으면 CNC 전원을 껐다 켜야 풀립니다</b> (다른 연결의 cancel·end2는 EW_REJECT, 시작은 EW_SOCKET, 비상정지·RESET으로도 안 됨). 기본 수집은 31i도 스스로 닫습니다.</li>
+        <li>cnc_sdtreadsmpl2 오류 뒤 cnc_sdtendsmpl2를 안 부르면 CNC 샘플러가 멈춰 NC Guide가 새 연결까지 거부했습니다. NC Guide는 다른 연결의 cnc_sdtendsmpl2로 닫히지만, <b>실기(31i 벤치)는 확장 수집 중에 프로세스가 죽으면 CNC 전원을 껐다 켜야 풀립니다</b> (다른 연결의 cancel·end2는 EW_REJECT, 시작은 EW_SOCKET, 비상정지·RESET으로도 안 됨). 기본 수집은 프로세스가 죽으면 31i도 스스로 닫았지만, <b>읽기 실패(EW_BUFFER) 뒤 cnc_sdtcancelsmpl 없이 채널을 지우고 연결을 닫자 같은 증상으로 멈춰, 전원을 껐다 켜야 풀렸습니다</b> (레퍼런스대로 부른 cnc_sdtendsmpl은 EW_REJECT).</li>
         <li><b>다른 연결이 샘플링 중일 때</b> (31i 벤치, A 기본 샘플링): B의 cnc_sdtclrchnl은 EW_REJECT인데도 A의 데이터를 끊습니다 (B가 다른 프로세스여도). B의 cnc_sdtcancelsmpl은 다른 프로세스면 EW_REJECT이고 A는 그대로지만, 같은 프로세스의 다른 핸들이면 EW_OK로 A를 취소합니다. cnc_sdtsetchnl(2)·cnc_sdtendsmpl2는 EW_REJECT이고 A는 그대로입니다. 그래서 sdt-lab은 다른 연결을 끊을 수 있는 정리(cnc_sdtcancelsmpl·cnc_sdtclrchnl) 없이 채널 설정부터 불러, 거절되면 다른 연결이 샘플링 중으로 보고 아무것도 건드리지 않습니다. 다른 프로그램과 함께 쓴 시험에서는 기본·확장 모두 수집 중인 쪽이 끊기지 않았고, 거의 동시에 시작하면 한쪽만 시작했습니다(상대가 설정 중이면 EW_BUSY).</li>
-        <li>PMC 트리거(책갈피) 없이 확장 수집을 시작하면 PMC 채널의 처음 8 ms에 앞 수집의 값이 남아 옵니다 (1 ms면 8점, 0.25 ms면 32점). PMC 트리거를 걸면(바뀌지 않는 신호여도) 처음부터 바른 값입니다 (연구소 FANUC CNC 세 대 실측). sdt-lab은 받은 그대로 저장하고, 세션 보기 차트에 그 구간을 옅게 칠합니다.</li>
+        <li>PMC 트리거 없이 확장 수집을 시작하면 PMC 채널의 처음 8 ms에 앞 수집의 값이 남아 옵니다 (1 ms면 8점, 0.25 ms면 32점). PMC 트리거를 걸면(바뀌지 않는 신호여도) 처음부터 바른 값입니다 (연구소 FANUC CNC 세 대 실측). sdt-lab은 받은 그대로 저장하고, 세션 보기 차트에 그 구간을 옅게 칠합니다. API의 세션 설정에는 그 길이가 pmcStaleUs(µs)로, CSV에는 pmc_stale 열(그 구간이 1)로 나옵니다.</li>
         <li><b>cnc_sdtreadsmpl(2)의 datanum은 워드 수가 아닙니다.</b> 한 번 읽기에 채널마다 datanum/2개의 1 ms 점까지 와서, 1 ms 채널은 datanum/2워드, 0.25 ms 채널은 2×datanum워드까지 옵니다. 버퍼를 datanum워드로 잡으면 0.25 ms 채널이 버퍼 밖을 덮어씁니다. sdt-lab은 datanum×4워드를 잡습니다(2배 여유). 연구소 FANUC 기계 셋에서 같았습니다 (Fwlib64 7.3).</li>
         <li>한 번 읽기에 오는 양은 모든 채널 합쳐 약 570~690워드(1.1~1.4 KB). 31i 벤치(연구소 내부망)에서는 0.25 ms 서보 2 + 주축 1을 초당 약 4000점으로 따라갔습니다. 네트워크가 느리거나 채널이 많으면 늦어질 수 있고, 그러면 화면에 경고가 뜹니다.</li>
         <li>31i 벤치는 PMC 바이트·워드에 EW_VERSION을 줍니다. NC Guide는 서보 값이 0이고 초당 약 1300점(시뮬레이터 시간)입니다.</li>
@@ -374,5 +404,14 @@
     background: #1a1a19;
     padding: 0 4px;
     border-radius: 3px;
+  }
+  a {
+    color: #79b8ff;
+  }
+  .fns-table td:nth-child(-n + 2) {
+    white-space: nowrap;
+  }
+  .fns-table td:nth-child(3) {
+    min-width: 150px;
   }
 </style>

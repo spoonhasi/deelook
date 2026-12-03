@@ -7,14 +7,15 @@ CNC의 HMI 화면을 웹 브라우저에 다시 그리고, FANUC 서보·주축 
 > [deemesh](https://github.com/spoonhasi/deemesh), a free unified CNC interface (the same address means the same thing on
 > FANUC, SIEMENS SINUMERIK and Mitsubishi controls). It also shows how to build what deemesh does not offer: FANUC
 > high-speed servo/spindle sampling with FOCAS2 `cnc_sdt*` — every option of those calls, with the pitfalls measured on real
-> CNCs. MIT-licensed: copy what you need. The call order, the pitfalls with what to do about each, and notes for porting to
-> other languages are in [docs/cnc-sdt.md](docs/cnc-sdt.md) (Korean, with tables and pseudocode). The rest of this document
-> is in Korean.
+> CNCs. MIT-licensed: copy what you need. The call order, the pitfalls with what to do about each, notes for porting to
+> other languages, and for each call a link to FANUC's reference page (as inventcom reproduces it) next to where the CNCs
+> behaved otherwise are in [docs/cnc-sdt.md](docs/cnc-sdt.md) (Korean, with tables and pseudocode). The rest of this
+> document is in Korean.
 
 | 부분 | 보여 주는 것 | 어떻게 |
 |---|---|---|
 | **HMI 화면** (`/hmi`) | CNC 공통 인터페이스로 제어기 화면을 만드는 법 | 값은 전부 **deemesh-hub**에서 읽습니다(읽기 전용, 기계에 쓰는 경로 없음). deemesh는 FANUC·SIEMENS·Mitsubishi 등 여러 제어기를 같은 주소 체계로 다루는 공통 인터페이스입니다(무료). |
-| **시계열 수집** (`/sampling`) | deemesh가 다루지 않는 FANUC 고속 샘플링을 **직접 만드는 법** | sdt-lab이 FOCAS2 라이브러리를 직접 불러 CNC에 연결합니다. 서보·주축 데이터, PMC 신호, O·N 번호, 책갈피(트리거)까지 `cnc_sdt*`의 모든 기능을 화면에서 써 보고 SQLite에 저장합니다. |
+| **시계열 수집** (`/sampling`) | deemesh가 다루지 않는 FANUC 고속 샘플링을 **직접 만드는 법** | sdt-lab이 FOCAS2 라이브러리를 직접 불러 CNC에 연결합니다. 서보·주축 데이터, PMC 신호, O·N 번호, 트리거까지 `cnc_sdt*`의 모든 기능을 화면에서 써 보고 SQLite에 저장합니다. |
 
 **무엇을 쓰면 되나**
 
@@ -71,7 +72,7 @@ deemesh-hub에 `nc_focas2_fanuc` 프로토콜로 등록된 기계는 모두 대�
 | 방식 | 함수 | 할 수 있는 것 |
 |---|---|---|
 | 기본 | `cnc_sdtsetchnl` `cnc_sdtstartsmpl` `cnc_sdtreadsmpl` `cnc_sdtendsmpl` `cnc_sdtcancelsmpl` | 서보(0~46번)·주축(0~21번) 데이터. **종료할 때까지**(datanum -1) 또는 **점 수 지정**(다 모으면 CNC가 끝냄 → `cnc_sdtendsmpl`). **즉시** 또는 **블록 N이 실행될 때부터** 시작(그때까지 "시작 블록 대기") |
-| 확장 | `cnc_sdtsetchnl2` `cnc_sdtstartsmpl2` `cnc_sdtreadsmpl2` `cnc_sdtendsmpl2` | 위에 더해 **PMC 신호**(비트 최대 16개를 한 채널에, 30i-B 이후의 새 소프트웨어는 바이트·워드)와 **CNC 정보**(O·N 번호, 계통별)를 같은 시간축으로. 늘 즉시 시작하고, 블록 N 실행이나 PMC 비트의 0→1·1→0 순간에 CNC가 그 자리에 **책갈피**(FANUC 이름: 트리거)를 남김(수집을 시작·종료시키지 않음). 종료할 때까지 또는 점 수 지정 |
+| 확장 | `cnc_sdtsetchnl2` `cnc_sdtstartsmpl2` `cnc_sdtreadsmpl2` `cnc_sdtendsmpl2` | 위에 더해 **PMC 신호**(비트 최대 16개를 한 채널에, 30i-B 이후의 새 소프트웨어는 바이트·워드)와 **CNC 정보**(O·N 번호, 계통별)를 같은 시간축으로. 늘 즉시 시작하고, 블록 N 실행이나 PMC 비트의 0→1·1→0 순간을 CNC가 **트리거**로 표시함(수집을 시작·종료시키지 않음). 종료할 때까지 또는 점 수 지정 |
 | 현재값 | `cnc_sdtsetchnl` `cnc_sdtread1shot` | 수집 없이 서보·주축 데이터의 지금 값을 한 번(또는 1초마다) 읽기 |
 
 - 주기: 서보 1 ms 또는 0.25 ms, 주축 1 ms, CNC 정보는 4 ms마다 갱신(1 ms 채널이면 같은 값 4번).
@@ -79,9 +80,9 @@ deemesh-hub에 `nc_focas2_fanuc` 프로토콜로 등록된 기계는 모두 대�
   0.25 ms로 2000점이면 0.5초에 끝납니다(실측).
 - 값은 CNC가 주는 16비트 원시값입니다(물리 단위로 바꾸지 않음). 데이터별 환산은 화면의 단위 설명 참고.
   서보·주축은 부호 있는 값, PMC·CNC 정보는 부호 없는 값으로 다룹니다.
-- 화면: 수집 중에는 최근 3초를 채널마다 차트로(PMC 비트는 신호별 파형), 책갈피는 점선과 목록으로. 상태에는 읽기 호출 수,
+- 화면: 수집 중에는 최근 3초를 채널마다 차트로(PMC 비트는 신호별 파형), 트리거는 점선과 목록으로. 상태에는 읽기 호출 수,
   한 번에 오는 점 수, 호출 시간, 읽는 속도 대 CNC 샘플 속도, 밀릴 때 경고, FOCAS2 호출 기록(결과 코드 포함)이 나옵니다.
-  기록된 세션은 **보기**로 전체를 차트로 보고(확대·이동, 책갈피로 이동) **CSV**로 받습니다.
+  기록된 세션은 **보기**로 전체를 차트로 보고(확대·이동, 트리거로 이동) **CSV**로 받습니다.
 - 기록된 세션 목록: 높이가 정해진 칸 안에서 날짜별로 묶여(날짜 줄에 건수·크기) 펼친 날의 세션만 100건씩 불러옵니다.
   기간(오늘·7일·30일·전체)·상태·모든 기계로 거르고, 여러 개를 골라(날짜 줄로 그날 전부) **DB 받기 (zip)**와 **지우기**를
   한꺼번에 합니다. **오래된 세션 정리**는 N일보다 오래된 세션을 몇 건·몇 MB인지 먼저 보여 준 뒤 지웁니다(자동 삭제는 없음).
@@ -89,12 +90,13 @@ deemesh-hub에 `nc_focas2_fanuc` 프로토콜로 등록된 기계는 모두 대�
   한국어 이름, 조건별 단위(시프트 0일 때), 권장 시프트, 비고와 함께 표로 보여 주고(찾기, 표에서 바로 채널 추가),
   PMC 주소 종류·경로, 주기·시프트·점 수 규칙, 오류 코드와 상세 번호, 지원 기종, sdt-lab 실측 내용을 정리해 둡니다.
   채널마다 고른 데이터의 단위 전부가 그 밑에 나오고, FOCAS2 오류 메시지에는 한국어 설명이 붙습니다.
-- CSV: `time_ms`(첫 샘플부터), 채널마다 한 열(PMC 비트는 신호마다 0/1 한 열), 책갈피가 있으면 `trigger` 열(그 시점의 비트).
+- CSV: `time_ms`(첫 샘플부터), 채널마다 한 열(PMC 비트는 신호마다 0/1 한 열), PMC 트리거 없는 확장 수집이면 `pmc_stale` 열(PMC
+  값이 앞 수집의 것일 수 있는 처음 8 ms가 1), 트리거가 있으면 `trigger` 열(그 시점의 비트).
 - 저장: **수집 한 건 = SQLite 파일 하나**, 데이터 폴더(`data`, 기본 `sdt-lab-data`)의 `sessions\`에
   `20261014-163415_bench-31i_s12.db`처럼(시작 시각, 기계 이름, 세션 번호) 생깁니다. 파일 안에는 그 세션의 설정, 샘플(채널별 묶음),
   트리거만 있고 CNC의 IP·포트는 없습니다(기계 목록은 데이터 폴더의 `sdt-lab.db`에 따로).
   - **`sdt-lab.db`**(데이터 폴더): sdt-lab 내부용입니다. 세션 목록(각 세션 파일 정보의 사본), 지금까지 쓴 세션 번호,
-    기계 목록(IP), 수집 화면이 맞춰 둔 설정(고른 목록·기계, 기계마다의 방식·주기·길이·책갈피·채널)이 들어 있고 넘겨주지
+    기계 목록(IP), 수집 화면이 맞춰 둔 설정(고른 목록·기계, 기계마다의 방식·주기·길이·트리거·채널)이 들어 있고 넘겨주지
     않습니다. 화면의 설정은 바꿀 때마다 저장되어 sdt-lab을 다시 시작하거나 HMI 화면에 갔다 와도, 다른 PC의 브라우저에서
     열어도 그대로 나옵니다. 세션 파일이 원본이라, 탐색기에서 세션 파일을 지우거나 넣으면 목록이
     따라가고(번호가 이미 쓰이는 파일은 목록에서 빠지고 로그에 남음), `sdt-lab.db`를 지워도 세션 파일로 목록이 다시 만들어집니다.
@@ -127,6 +129,8 @@ deemesh-hub에 `nc_focas2_fanuc` 프로토콜로 등록된 기계는 모두 대�
 
 - 확장 수집은 끝나는 모든 길(읽기 실패, 예외, 프로그램 종료)에서 `cnc_sdtendsmpl2`로 닫습니다. 안 그러면 실기(31i 벤치)는
   CNC 전원을 껐다 켜야 풀립니다.
+- 기본 수집의 읽기가 실패하면(늦게 읽어 `EW_BUFFER`) `cnc_sdtcancelsmpl`로 닫습니다. 레퍼런스가 말하는 `cnc_sdtendsmpl`은
+  거절되고, 그대로 닫으면 실기(31i 벤치)의 샘플러가 멈춰 CNC 전원을 껐다 켜야 풀립니다.
 - `cnc_sdtreadsmpl(2)`의 datanum은 워드 수가 아닙니다. 읽기 버퍼는 채널마다 datanum×4워드로 잡습니다(datanum워드면 0.25 ms
   채널이 버퍼 밖을 덮어씀).
 - 시작 전 "정리"로 `cnc_sdtclrchnl`을 부르면 다른 연결의 샘플링이 끊깁니다. 채널 설정부터 부르고, 받아들여질 때만 지우고
@@ -176,6 +180,8 @@ FOCAS2 라이브러리는 시작할 때 불러옵니다 (`-fwlib`, 없으면 실
 
 - 함정 한눈에 보기(함정 → 증상 → 할 일 → sdt-lab 코드 → 확인한 곳)
 - 호출 순서(언어와 상관없는 의사코드)와 끝내는 법
+- 함수별 레퍼런스와 실측: 함수마다 FANUC 레퍼런스 페이지 링크(독일 inventcom이 옮겨 둔 것)와, 실기에서 레퍼런스와 다르게
+  동작한 것
 - 다른 연결이 샘플링 중일 때 각 함수가 하는 일
 - 다른 언어로 옮길 때: 구조체 배치, 버퍼 고정, 스레드
 - sdt-lab 코드에서 어느 파일부터 볼지, 날짜·기계·횟수를 적은 실측 기록
@@ -347,8 +353,19 @@ Linux `.tar.gz`)을 만든 뒤, `main`과 태그 `v<판>`을 푸시하고 [GitHu
 ## 개발
 
 ```bash
-go run . -lamps 1=ncguide -fwlib fwlib/windows-x64/Fwlib64.dll -data sdt-lab-data   # 서버 (:8181)
-cd web && npm run dev                                                    # 화면 (Vite, /api 요청은 :8181로 넘김)
+cd web && npm ci && npm run build && cd ..                         # 처음 한 번: 화면을 web/dist로 (저장소에 없음)
+go run . -fwlib fwlib/windows-x64/Fwlib64.dll -data sdt-lab-data   # 서버와 화면 (:8181)
+```
+
+- 화면은 `web/dist`가 실행 파일에 들어가 함께 나옵니다. 한 번 만들어 두면 실행하고 시험하는 데는 `go run` 한 줄이면 됩니다.
+- `-fwlib`는 꼭 줍니다. `go run`의 실행 파일은 임시 폴더에 생겨서, "실행 파일 옆"에서는 라이브러리를 찾지 못합니다(수집이 안 됨).
+- deemesh-hub의 1번 기계가 NC Guide면 `-lamps 1=ncguide`를 더합니다. HMI 화면의 조작반 램프를 NC Guide 표준 조작반 래더의
+  PMC Y 신호로 켭니다(실제 기계는 래더가 달라 주지 않음).
+- 화면 코드(`web/src`)를 고칠 때:
+
+```bash
+cd web && npm run dev     # 고치는 동안: 바로 반영되는 화면(Vite), /api와 /help는 :8181의 서버로 넘김
+cd web && npm run build   # 다 고친 뒤: web/dist를 만듦. 안 하면 go run은 예전 화면을 넣음 (build.sh는 스스로 함)
 ```
 
 FOCAS2 라이브러리는 저장소에 없으므로 먼저 [`fwlib/`](fwlib/README.md)에 넣습니다.
@@ -365,8 +382,11 @@ FOCAS_LIB=$PWD/fwlib/windows-x64/Fwlib64.dll FOCAS_HOST=192.0.2.10 FOCAS_PORT=81
 
 - `FOCAS_LIB`는 절대 경로로 줍니다(테스트는 패키지 폴더에서 돕니다).
 - 기능 하나씩은 `-run TestFeatures`에 `FOCAS_CASE`를 줍니다:
-  `rate`, `datanum`, `others`, `mark`, `fixed`, `oneshot`, `seq`, `ext`, `recover`.
-  - `mark`(책갈피가 찍히는 점)는 `FOCAS_PMC`(기본 `R9091.6`)와 `FOCAS_PERIOD=250|1000`으로 고릅니다.
+  `rate`, `datanum`, `others`, `mark`, `fixed`, `oneshot`, `seq`, `ext`, `readfail`, `recover`.
+  - `readfail`(읽기 실패 뒤 무엇으로 닫는지)는 일부러 늦게 읽어 `EW_BUFFER`를 낸 뒤 `FOCAS_STEP=cancel|end|endcancel|none`으로
+    닫고, 새 연결로 다시 수집해 봅니다. **`end`는 실기(31i 벤치)의 샘플러를 멈추게 했으니**, `end`와 (같은 상태로 닫는)
+    `none`은 전원을 껐다 켤 수 있는 CNC에서만 씁니다.
+  - `mark`(트리거가 찍히는 점)는 `FOCAS_PMC`(기본 `R9091.6`)와 `FOCAS_PERIOD=250|1000`으로 고릅니다.
   - `others`(다른 연결의 호출이 하는 일)는 `FOCAS_STEP=setchnl|setchnl2|clrchnl|end2|cancel|over|clearfirst|hold`로 고릅니다.
   - `ext`는 `FOCAS_EXT`(채널 순서, 기본 `servo,cnc,pmc`. `servo,pmc,cnc`면 함정 7을 재현), `FOCAS_PMC=Y0.4`, `FOCAS_POINTS`, `FOCAS_MS`(읽기 간격),
     `FOCAS_DUMP=1`(채널별 원시 워드)로 조절합니다.

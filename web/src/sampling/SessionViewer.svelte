@@ -1,7 +1,7 @@
 <script lang="ts">
   // A recorded session drawn from the database: all of it, or a zoomed
   // range. Trigger marks are listed; clicking one zooms to it.
-  import { api, isPmc, pmcStaleUs, type ChannelConfig, type SessionInfo, type View } from './api'
+  import { api, isPmc, type ChannelConfig, type SessionInfo, type View } from './api'
   import BitChart from './BitChart.svelte'
   import LiveChart from './LiveChart.svelte'
   import { trgText } from './trigger'
@@ -49,8 +49,8 @@
   }
   const s = (us: number) => (us / 1e6).toFixed(us < 10e6 ? 3 : 1)
   // the PMC channels' first 8 ms of an extended sampling without a PMC
-  // bookmark may be the previous sampling's values: kept, and tinted
-  const staleUs = $derived(pmcStaleUs(session.config))
+  // trigger may be the previous sampling's values: kept, and tinted
+  const staleUs = $derived(session.config.pmcStaleUs ?? 0)
   const staleOf = (i: number) => (isPmc(session.config.channels[i]?.kind) ? staleUs : 0)
 </script>
 
@@ -79,12 +79,12 @@
     </div>
     {#if staleUs && view.fromUs < staleUs}
       <p class="hint stale-note">
-        <span class="swatch"></span>PMC 신호 책갈피 없이 시작한 확장 수집이라, PMC 채널의 처음 {staleUs / 1000} ms는 앞 수집의 값일 수
-        있습니다 (받은 그대로 저장). 책갈피를 걸면 생기지 않습니다.
+        <span class="swatch"></span>PMC 신호 트리거 없이 시작한 확장 수집이라, PMC 채널의 처음 {staleUs / 1000} ms는 앞 수집의 값일 수
+        있습니다 (받은 그대로 저장). 트리거를 걸면 생기지 않습니다.
       </p>
     {/if}
     {#if view.events.length}
-      <h3>책갈피 <small>이 구간</small></h3>
+      <h3>트리거 <small>이 구간</small></h3>
       <ul class="events">
         {#each view.events as e (e.timeUs + ':' + e.bits)}
           <li>

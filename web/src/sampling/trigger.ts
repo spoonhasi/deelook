@@ -1,6 +1,6 @@
 import { TRG } from './api'
 
-/** Trigger bits (the bookmarks) as the CNC reported them, in words; unknown bits as hex. */
+/** Trigger bits as the CNC reported them, in words; unknown bits as hex. */
 export function trgText(bits: number): string {
   const out: string[] = []
   if (bits & TRG.seq) out.push('블록 N(SEQ)')

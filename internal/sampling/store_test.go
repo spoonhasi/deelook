@@ -578,3 +578,54 @@ func TestRoutes(t *testing.T) {
 	}
 	NewManager(hub.New("http://127.0.0.1:1", time.Second), st, ms, nil, "", nil).Routes(http.NewServeMux())
 }
+
+// An extended session with PMC channels and no PMC trigger says how long
+// its PMC values may be the previous sampling's: in its config (also for a
+// session stored before the field was kept) and as the CSV's pmc_stale.
+func TestPMCStale(t *testing.T) {
+	pmc := []ChannelConfig{{Kind: "servo", Axis: 1, Type: 3, Label: "X"}, {Kind: "pmcbit", Signals: []string{"Y0.4"}, Label: "sig"}}
+	for name, tc := range map[string]struct {
+		cfg  Config
+		want int
+	}{
+		"extended, no trigger":     {Config{Mode: "extended", ServoPeriodUs: 250, Channels: pmc}, 8000},
+		"extended, block trigger":  {Config{Mode: "extended", ServoPeriodUs: 250, Channels: pmc, Trigger: Trigger{Seq: 10}}, 8000},
+		"extended, PMC trigger":    {Config{Mode: "extended", ServoPeriodUs: 250, Channels: pmc, Trigger: Trigger{Signal: "R9091.6", Up: true}}, 0},
+		"extended, no PMC channel": {Config{Mode: "extended", ServoPeriodUs: 250, Channels: pmc[:1]}, 0},
+		"basic, value sent":        {Config{Mode: "basic", ServoPeriodUs: 250, Channels: pmc[:1], PMCStaleUs: 123}, 0},
+	} {
+		if tc.cfg.derive(); tc.cfg.PMCStaleUs != tc.want {
+			t.Errorf("%s: %d, want %d", name, tc.cfg.PMCStaleUs, tc.want)
+		}
+	}
+
+	st, err := OpenStore(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	cfg := Config{Mode: "extended", ServoPeriodUs: 250, Channels: pmc} // as stored before: no pmcStaleUs
+	id, err := st.CreateSession("1", "ncguide", cfg, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := make([]uint16, 36)
+	if err := st.Add(id, []Chunk{{Channel: 0, Data: data, ReceivedAt: time.Now()}, {Channel: 1, Data: data, ReceivedAt: time.Now()}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if si, err := st.Session(id); err != nil || si.Config.PMCStaleUs != 8000 {
+		t.Errorf("session config %+v %v", si.Config, err)
+	}
+	var b strings.Builder
+	if err := st.WriteCSV(&b, id); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(b.String()), "\n")
+	if lines[0] != "time_ms,X,sig:Y0.4,pmc_stale" || len(lines) != 37 {
+		t.Fatalf("CSV header %q, %d lines", lines[0], len(lines))
+	}
+	// 8 ms at 0.25 ms: the first 32 rows
+	if lines[32] != "7.750,0,0,1" || lines[33] != "8.000,0,0," {
+		t.Errorf("CSV rows 32, 33: %q %q", lines[32], lines[33])
+	}
+}

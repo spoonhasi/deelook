@@ -47,7 +47,7 @@ export function how(c: Config): string {
   const parts = [c.mode === 'extended' ? '확장' : '기본', `${c.servoPeriodUs / 1000} ms`]
   parts.push(c.points ? `${fmt(c.points)}점` : '종료까지')
   if (c.startSeq) parts.push(`N${c.startSeq}부터`)
-  if (c.trigger?.seq) parts.push(`책갈피 N${c.trigger.seq}`)
-  if (c.trigger?.signal) parts.push(`책갈피 ${c.trigger.signal}${c.trigger.up ? '↑' : ''}${c.trigger.down ? '↓' : ''}`)
+  if (c.trigger?.seq) parts.push(`트리거 N${c.trigger.seq}`)
+  if (c.trigger?.signal) parts.push(`트리거 ${c.trigger.signal}${c.trigger.up ? '↑' : ''}${c.trigger.down ? '↓' : ''}`)
   return parts.join(' · ')
 }

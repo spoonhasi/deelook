@@ -71,7 +71,7 @@
     onpointermove={move} onpointerleave={() => (hover = null)}>
     {#if stale}
       <rect class="stale" x={stale.x} y={PAD.t} width={stale.w} height={H - PAD.t - PAD.b}>
-        <title>처음 {staleUs / 1000} ms: 앞 수집의 값일 수 있음 (PMC 책갈피 없는 확장 수집)</title>
+        <title>처음 {staleUs / 1000} ms: 앞 수집의 값일 수 있음 (PMC 트리거 없는 확장 수집)</title>
       </rect>
     {/if}
     <line class="grid" x1={PAD.l} x2={W - PAD.r} y1={y(hi)} y2={y(hi)} />

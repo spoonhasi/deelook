@@ -54,6 +54,8 @@ export interface Config {
   startSeq: number // basic: start when this block runs
   trigger: Trigger // extended
   channels: ChannelConfig[]
+  /** set by the server (ignored in a request): from the first sample, µs the PMC channels may hold the previous sampling's values */
+  pmcStaleUs?: number
 }
 
 export interface Library {
@@ -199,13 +201,10 @@ export const isPmc = (k: Kind) => k === 'pmcbit' || k === 'pmcbyte' || k === 'pm
 
 /**
  * How long from its first sample an extended sampling's PMC channels may
- * carry the previous sampling's values: 8 ms when it has no PMC bookmark,
- * else 0. Measured on three FANUC CNCs, a 31i-B5 among them (2026-12):
- * without a PMC
- * trigger the first 8 ms (8 points at 1 ms, 32 at 0.25 ms) of a PMC
- * channel repeat what the same io slot held last time; with any PMC
- * trigger, even one that never fires, they are right from the start.
- * sdt-lab keeps the data as received and marks the stretch.
+ * carry the previous sampling's values: 8 ms when it has no PMC trigger,
+ * else 0 (docs/cnc-sdt.md pitfall 10). The server works this out for every
+ * session (config.pmcStaleUs, Config.derive in config.go); this copy only
+ * warns on the form before a sampling starts.
  */
 export function pmcStaleUs(c: Config): number {
   return c.mode === 'extended' && !c.trigger?.signal && c.channels.some((ch) => isPmc(ch.kind)) ? 8000 : 0

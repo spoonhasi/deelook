@@ -26,6 +26,33 @@ type Config struct {
 	StartSeq      int             `json:"startSeq"`      // basic: start when this block runs (0: at once)
 	Trigger       Trigger         `json:"trigger"`       // extended: what the CNC marks
 	Channels      []ChannelConfig `json:"channels"`
+	// PMCStaleUs is filled in by sdt-lab (a request's value is ignored):
+	// from the first sample, how long the PMC channels may still carry what
+	// the previous sampling left (see derive). 0: none.
+	PMCStaleUs int `json:"pmcStaleUs,omitempty"`
+}
+
+// pmcStaleUs: an extended sampling started without a PMC trigger gets, in
+// each PMC channel, 8 ms (8 points at 1 ms, 32 at 0.25 ms) of what the same
+// io slot held in the previous sampling (0 where it held nothing). With any
+// PMC trigger, even on a signal that never changes, the data are right from
+// the start. Measured on the 31i bench, NC Guide and two more lab CNCs
+// (docs/cnc-sdt.md pitfall 10). sdt-lab keeps the data as received and says
+// where the stretch is: here, in the API, the session file and the CSV.
+const pmcStaleUs = 8000
+
+// derive fills in what sdt-lab works out from the rest of the config.
+func (c *Config) derive() {
+	c.PMCStaleUs = 0
+	if !c.extended() || c.Trigger.Signal != "" {
+		return
+	}
+	for _, ch := range c.Channels {
+		if strings.HasPrefix(ch.Kind, "pmc") {
+			c.PMCStaleUs = pmcStaleUs
+			return
+		}
+	}
 }
 
 // Trigger is what an extended session has the CNC mark.

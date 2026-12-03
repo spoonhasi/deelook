@@ -415,7 +415,12 @@ func (r *run) loop() {
 }
 
 // closeSampling ends the CNC side: cnc_sdtendsmpl after the CNC finished a
-// basic sampling, cnc_sdtcancelsmpl to stop one early. An extended one
+// basic sampling, cnc_sdtcancelsmpl to stop one early, a failed read too.
+// There the reference asks for cnc_sdtendsmpl, but the 31i bench refused it
+// (EW_REJECT) and the sampling left open stuck the CNC's sampler (every
+// new start timed out) until the CNC was switched off and on;
+// cnc_sdtcancelsmpl closed it (FOCAS_CASE=readfail, 2026-12-03). So no basic sampling is left open: cancel if end is
+// refused. An extended one
 // always wants cnc_sdtendsmpl2, which also stops it early (also after a
 // failed read, or the CNC's sampler stays stuck); cnc_sdtcancelsmpl only
 // if that fails. Then the channels this connection set are cleared, so
@@ -427,7 +432,9 @@ func (r *run) closeSampling(h *focas.Handle, finished bool) {
 			_ = r.call("cnc_sdtcancelsmpl", h.Cancel)
 		}
 	case finished:
-		_ = r.call("cnc_sdtendsmpl", h.End)
+		if r.call("cnc_sdtendsmpl", h.End) != nil {
+			_ = r.call("cnc_sdtcancelsmpl", h.Cancel)
+		}
 	default:
 		_ = r.call("cnc_sdtcancelsmpl", h.Cancel)
 	}

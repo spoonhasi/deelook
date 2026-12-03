@@ -106,7 +106,7 @@ CREATE TABLE IF NOT EXISTS session (    -- one row
 	ended_at     TEXT,                      -- NULL while running
 	status       TEXT NOT NULL,             -- running | stopped | completed | failed | interrupted
 	error        TEXT NOT NULL DEFAULT '',
-	config       TEXT NOT NULL,             -- Config as JSON
+	config       TEXT NOT NULL,             -- Config as JSON; pmcStaleUs > 0: the PMC channels' first so many µs may be the previous sampling's values
 	samples      TEXT NOT NULL DEFAULT '[]' -- samples per channel, JSON, set when the session ends
 );
 CREATE TABLE IF NOT EXISTS chunks (
@@ -615,6 +615,7 @@ func scanSession(row interface{ Scan(...any) error }) (SessionInfo, error) {
 		si.EndedAt = &t
 	}
 	_ = json.Unmarshal([]byte(cfg), &si.Config)
+	si.Config.derive() // sessions from before it was kept too
 	_ = json.Unmarshal([]byte(samples), &si.Samples)
 	return si, nil
 }
@@ -636,6 +637,7 @@ func (s *Store) scanListed(row interface{ Scan(...any) error }) (SessionInfo, er
 		si.EndedAt = &t
 	}
 	_ = json.Unmarshal([]byte(cfg), &si.Config)
+	si.Config.derive() // sessions from before it was kept too
 	_ = json.Unmarshal([]byte(samples), &si.Samples)
 	if db := s.open[si.ID]; db != nil { // listed as it started: size and marks as they are now
 		si.Size = fileSize(filepath.Join(s.dir, si.File))
@@ -879,7 +881,9 @@ func (r *channelReader) at(idx int64) (v uint16, ok bool) {
 // WriteCSV writes a session as CSV: time in ms from the first sample, then
 // the channels: servo and spindle data as signed 16-bit integers, PMC bytes
 // and words and CNC information unsigned, and PMC bit channels as one 0/1
-// column per signal; last the trigger bits the CNC marked at that time.
+// column per signal; then, if the session has such a stretch (pmcStaleUs),
+// pmc_stale: 1 where the PMC values may be the previous sampling's; last
+// the trigger bits the CNC marked at that time.
 // Rows follow the shortest period; a slower channel fills only its own rows.
 func (s *Store) WriteCSV(w io.Writer, id int64) error {
 	si, err := s.Session(id)
@@ -932,6 +936,10 @@ func writeCSV(db *sql.DB, cfg Config, w io.Writer) error {
 		}
 		bw.WriteString("," + csvCell(ch.Label))
 	}
+	stale := int64(cfg.PMCStaleUs)
+	if stale > 0 {
+		bw.WriteString(",pmc_stale")
+	}
 	if len(marks) > 0 {
 		bw.WriteString(",trigger")
 	}
@@ -966,6 +974,12 @@ func writeCSV(db *sql.DB, cfg Config, w io.Writer) error {
 		}
 		if !has {
 			break
+		}
+		if stale > 0 {
+			line += ","
+			if us < stale {
+				line += "1"
+			}
 		}
 		if len(marks) > 0 {
 			line += ","
