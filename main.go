@@ -1,10 +1,10 @@
-// deelook serves CNC HMI screens to web browsers, redrawn from values read
+// sdt-lab serves CNC HMI screens to web browsers, redrawn from values read
 // through deemesh-hub. It only reads; nothing it serves can write to a machine.
 //
 // It also records servo/spindle data sampled by Fanuc CNCs (FOCAS2 cnc_sdt*)
 // into SQLite, over its own FOCAS2 connection, on any machine the hub lists
 // as nc_focas2_fanuc. That needs FANUC's FOCAS2 library with cnc_sdt*
-// (Windows 64-bit, Linux 32-bit builds), which deelook cannot ship: without
+// (Windows 64-bit, Linux 32-bit builds), which sdt-lab cannot ship: without
 // it the HMI screens work and the sampling page says what to put where.
 package main
 
@@ -26,12 +26,12 @@ import (
 	"syscall"
 	"time"
 
-	"deelook/internal/focas"
-	"deelook/internal/hub"
-	"deelook/internal/live"
-	"deelook/internal/sampling"
-	"deelook/internal/screens"
-	"deelook/web"
+	"sdt-lab/internal/focas"
+	"sdt-lab/internal/hub"
+	"sdt-lab/internal/live"
+	"sdt-lab/internal/sampling"
+	"sdt-lab/internal/screens"
+	"sdt-lab/web"
 )
 
 // version is this build's, from the VERSION file (build.sh sets it); "dev"
@@ -48,7 +48,7 @@ func main() {
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse() // for -config; parsed again below, so the command line wins over the file
 	if *showVersion {
-		fmt.Println("deelook", version)
+		fmt.Println("sdt-lab", version)
 		return
 	}
 	// the settings file first; where there is none, one with the defaults
@@ -56,12 +56,13 @@ func main() {
 	exeDir := executableDir()
 	settingsPath := *config
 	if settingsPath == "" {
+		renameOld(exeDir, "deelook.toml")
 		settingsPath = filepath.Join(exeDir, settingsName)
 	}
 	if abs, err := filepath.Abs(settingsPath); err == nil {
 		settingsPath = abs
 	}
-	if writeSettingsTemplate(settingsPath, settingsDefault(exeDir)) {
+	if writeSettingsTemplate(settingsPath, settingsTemplate) {
 		log.Printf("wrote %s with the default settings, to edit", settingsPath)
 	}
 	if _, err := os.Stat(settingsPath); err != nil && *config != "" {
@@ -82,11 +83,18 @@ func main() {
 		}
 	}
 	if dataDir == "" {
-		dataDir = filepath.Join(exeDir, "deelook-data")
+		dataDir = filepath.Join(exeDir, defaultDataName)
 	}
+	if filepath.Clean(dataDir) == filepath.Join(exeDir, defaultDataName) {
+		renameOld(exeDir, "deelook-data")
+	}
+	renameOld(dataDir, "deelook.db")
 	if legacyDB == "" {
 		legacyDB = filepath.Join(dataDir, "sampling.db")
 	}
+	// on Windows the log also goes to sdt-lab.log in the data folder (only
+	// there when there is no console window)
+	logFile := logToFile(dataDir)
 
 	lamps, err := parseLamps(*lampFlag)
 	if err != nil {
@@ -145,14 +153,14 @@ func main() {
 			libraryFiles(), settingsName)
 	}
 	// the data folder: session files (what gets handed around) and
-	// deelook.db (the session list and the machine list with CNC addresses)
+	// sdt-lab.db (the session list and the machine list with CNC addresses)
 	store, err := sampling.OpenStore(dataDir, legacyDB)
 	if err != nil {
 		fatal("%v", err)
 	}
 	defer store.Close()
 	store.SetMinFree(*o.minFree)
-	machines, err := sampling.OpenMachines(store, // and the machine list files of earlier builds
+	machines, err := sampling.OpenMachines(store, // and the machine list files of earlier builds (deelook)
 		filepath.Join(dataDir, "machines.json"), filepath.Join(dataDir, "deelook-machines.json"),
 		filepath.Join(exeDir, "deelook-machines.json"))
 	if err != nil {
@@ -195,6 +203,8 @@ func main() {
 	mux.Handle("GET /{$}", manual)
 	mux.Handle("GET /help", manual)
 	mux.Handle("GET /help.md", manual)
+	mux.HandleFunc("GET /licenses", licenses) // sdt-lab's license and the third-party notices
+	mux.HandleFunc("GET /licenses.md", licenses)
 	mux.Handle("/", spa(web.Dist()))
 
 	srv := &http.Server{
@@ -219,9 +229,18 @@ func main() {
 	if *hubURL == "" {
 		hubNote = "no deemesh-hub: no HMI screens, sampling on machines added by address"
 	}
-	log.Printf("deelook %s on %s (%s, poll every %s): open %s", version, *listen, hubNote, *interval, url)
-	if doubleClicked {
-		log.Printf("closing this window stops deelook")
+	log.Printf("sdt-lab %s on %s (%s, poll every %s): open %s", version, *listen, hubNote, *interval, url)
+	if a, ok := ln.Addr().(*net.TCPAddr); ok && a.IP.IsLoopback() {
+		log.Printf("only this PC can open it; for other PCs set listen = \":8181\" in %s (there is no password)", settingsPath)
+	}
+	// on Windows, an icon in the notification area: open the pages, the log
+	// and the data folder, quit
+	stopped := make(chan struct{})
+	absData, _ := filepath.Abs(dataDir)
+	tr := startTray(trayConfig{url: url, logFile: logFile, dataDir: absData, quit: stop, stopped: stopped,
+		welcome: noConsole, active: func() int { return activeSessions(sampler) }})
+	if console && doubleClicked {
+		log.Printf("closing this window stops sdt-lab")
 	}
 	if *open {
 		openBrowser(url)
@@ -229,6 +248,24 @@ func main() {
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+	// sampling stops on every CNC before sdt-lab goes (the deferred Close
+	// would do it too, but a Windows logoff waits in the tray for this)
+	sampler.Close()
+	close(stopped)
+	log.Printf("sdt-lab stopped")
+	tr.close()
+}
+
+// activeSessions counts the machines sampling now.
+func activeSessions(m *sampling.Manager) int {
+	n := 0
+	for _, s := range m.Status() {
+		switch s.State {
+		case "starting", "waiting", "running", "stopping":
+			n++
+		}
+	}
+	return n
 }
 
 // resolveMachine turns a machine_id or machine_name, or "" for the first

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"deelook/internal/hub"
+	"sdt-lab/internal/hub"
 )
 
 // PollFunc reads one snapshot of a view's values, keyed for the browser.

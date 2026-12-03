@@ -4,7 +4,7 @@ import (
 	"log"
 	"time"
 
-	"deelook/internal/hub"
+	"sdt-lab/internal/hub"
 )
 
 // Summary is the state of sampling in short, for the help page: what the

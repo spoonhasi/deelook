@@ -1,6 +1,6 @@
 // Package hub is a read-only client for the deemesh-hub HTTP API.
 //
-// deelook never writes to a machine, so this package deliberately has no
+// sdt-lab never writes to a machine, so this package deliberately has no
 // way to send POST /machine/... requests.
 package hub
 
@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// ErrNoHub is every call's error while no hub address is set: deelook runs
+// ErrNoHub is every call's error while no hub address is set: sdt-lab runs
 // without deemesh (the HMI screens need it, sampling does not).
 var ErrNoHub = errors.New("deemesh-hub 주소가 없습니다 (deemesh 안 씀: 화면 오른쪽 위에서 넣을 수 있음)")
 
@@ -34,8 +34,8 @@ type Envelope struct {
 
 func (e Envelope) OK() bool { return e.Status == 0 }
 
-// Machine is the part of a /machineList entry deelook needs. Host and port
-// are for deelook's own FOCAS2 sampling connection; they are not sent to
+// Machine is the part of a /machineList entry sdt-lab needs. Host and port
+// are for sdt-lab's own FOCAS2 sampling connection; they are not sent to
 // browsers.
 type Machine struct {
 	ID       int    `json:"machine_id"`
@@ -47,7 +47,7 @@ type Machine struct {
 
 type Client struct {
 	mu   sync.Mutex
-	base string // "" while deelook runs without a hub
+	base string // "" while sdt-lab runs without a hub
 	http *http.Client
 }
 

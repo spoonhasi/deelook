@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"deelook/internal/hub"
-	"deelook/internal/screens"
+	"sdt-lab/internal/hub"
+	"sdt-lab/internal/screens"
 )
 
 func TestPickMachine(t *testing.T) {

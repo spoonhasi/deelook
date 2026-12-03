@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"deelook/internal/hub"
+	"sdt-lab/internal/hub"
 )
 
 func TestMachinesFile(t *testing.T) {
@@ -45,7 +45,7 @@ func TestMachinesFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// a deelook started later reads the same from the file
+	// an sdt-lab started later reads the same from the file
 	again, err := OpenMachines(st)
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +135,7 @@ func TestMachinesFromOldDatabase(t *testing.T) {
 }
 
 // TestMachinesFromJSON: the machines.json of earlier builds moves into
-// deelook.db and is removed.
+// sdt-lab.db and is removed.
 func TestMachinesFromJSON(t *testing.T) {
 	dir := t.TempDir()
 	st, err := OpenStore(dir, "")
@@ -158,13 +158,13 @@ func TestMachinesFromJSON(t *testing.T) {
 	if _, err := os.Stat(old); err == nil {
 		t.Error("machines.json still there")
 	}
-	// read back from deelook.db alone
+	// read back from sdt-lab.db alone
 	again, err := OpenMachines(st, old)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if list := again.list(); len(list) != 1 || list[0].ID != "L1" || again.hubSyncedAt().IsZero() {
-		t.Errorf("from deelook.db %+v %v", list, again.hubSyncedAt())
+		t.Errorf("from sdt-lab.db %+v %v", list, again.hubSyncedAt())
 	}
 	// a local machine's number is not given out again after it is removed
 	if err := again.deleteLocal("L1"); err != nil {
@@ -175,7 +175,7 @@ func TestMachinesFromJSON(t *testing.T) {
 	}
 }
 
-// A machine added in deelook can be renamed without reaching it; an empty
+// A machine added in sdt-lab can be renamed without reaching it; an empty
 // name is its number, never its address; the hub's machines are not
 // changed here.
 func TestMachinesRename(t *testing.T) {

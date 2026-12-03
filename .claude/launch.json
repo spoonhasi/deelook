@@ -2,10 +2,16 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "deelook",
+      "name": "sdt-lab",
       "runtimeExecutable": "go",
-      "runtimeArgs": ["run", ".", "-listen", "127.0.0.1:8090", "-lamps", "1=ncguide,13=ncguide", "-fwlib", "fwlib/windows-x64/Fwlib64.dll", "-data", "deelook-data"],
-      "port": 8090
+      "runtimeArgs": ["run", ".", "-listen", "127.0.0.1:8181", "-lamps", "1=ncguide,13=ncguide", "-fwlib", "fwlib/windows-x64/Fwlib64.dll", "-data", "sdt-lab-data"],
+      "port": 8181
+    },
+    {
+      "name": "sdt-lab-tray",
+      "runtimeExecutable": "bin/sdt-lab-windows-amd64/sdt-lab.exe",
+      "runtimeArgs": ["-open=false", "-listen", "127.0.0.1:8181", "-lamps", "1=ncguide,13=ncguide", "-fwlib", "fwlib/windows-x64/Fwlib64.dll", "-data", "sdt-lab-data"],
+      "port": 8181
     }
   ]
 }

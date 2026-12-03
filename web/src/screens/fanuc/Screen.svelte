@@ -84,7 +84,7 @@
     {/if}
   {/if}
 
-  <!-- key-in buffer (always empty: deelook does not type) -->
+  <!-- key-in buffer (always empty: sdt-lab does not type) -->
   <rect x="320" y="376" width="320" height="17" fill={WHITE} />
   <Txt x={321} y={388} text="A" fill={BLUE} />
   <Txt x={329} y={388} text=">" fill={PURPLE} />

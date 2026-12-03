@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A screen the control has but deelook does not draw (no deemesh data for
+  // A screen the control has but sdt-lab does not draw (no deemesh data for
   // it yet): keeps the frame and says so.
   import Bevel from '../Bevel.svelte'
   import Txt from '../Txt.svelte'
@@ -10,9 +10,9 @@
 
 {#if full}
   <Bevel x0={0} y0={34} x1={639} y1={374} />
-  <Txt x={320} y={200} anchor="middle" text="NOT AVAILABLE IN DEELOOK" />
+  <Txt x={320} y={200} anchor="middle" text="NOT AVAILABLE IN SDT-LAB" />
 {:else}
   <FuncBox {title}>
-    <Txt x={480} y={250} anchor="middle" text="NOT AVAILABLE IN DEELOOK" />
+    <Txt x={480} y={250} anchor="middle" text="NOT AVAILABLE IN SDT-LAB" />
   </FuncBox>
 {/if}

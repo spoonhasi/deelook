@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"deelook/internal/focas"
-	"deelook/internal/hub"
+	"sdt-lab/internal/focas"
+	"sdt-lab/internal/hub"
 )
 
 // Routes registers the sampling API.
@@ -314,7 +314,7 @@ func (m *Manager) Routes(mux *http.ServeMux) {
 			http.Error(w, "no such session", http.StatusNotFound)
 			return
 		}
-		name := fmt.Sprintf("deelook-%s-%s-session%d.csv", si.MachineName, si.StartedAt.Local().Format("20060102-150405"), si.ID)
+		name := fmt.Sprintf("sdt-lab-%s-%s-session%d.csv", si.MachineName, si.StartedAt.Local().Format("20060102-150405"), si.ID)
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 		if err := m.store.WriteCSV(w, id); err != nil {
@@ -369,7 +369,7 @@ func (m *Manager) Routes(mux *http.ServeMux) {
 type MachineInfo struct {
 	Machine  string   `json:"machine"`
 	Name     string   `json:"name"`
-	Source   string   `json:"source"`          // hub | local (added in deelook)
+	Source   string   `json:"source"`          // hub | local (added in sdt-lab)
 	Axes     []string `json:"axes"`            // servo axes in logical order (all paths); empty when not known
 	Spindles []string `json:"spindles"`        // spindles in logical order
 	Paths    int      `json:"paths"`           // CNC paths; 0 when not known
@@ -381,7 +381,7 @@ func (m *Manager) handleMachines(w http.ResponseWriter, r *http.Request) {
 	list, hubErr := m.machines(r.Context())
 	type hubState struct {
 		OK       bool       `json:"ok"`
-		Off      bool       `json:"off,omitempty"` // no hub address: deelook runs without deemesh
+		Off      bool       `json:"off,omitempty"` // no hub address: sdt-lab runs without deemesh
 		Error    string     `json:"error,omitempty"`
 		SyncedAt *time.Time `json:"syncedAt,omitempty"` // when the hub's list was last received
 	}

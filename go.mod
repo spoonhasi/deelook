@@ -1,4 +1,4 @@
-module deelook
+module sdt-lab
 
 go 1.25.0
 

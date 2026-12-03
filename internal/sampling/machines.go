@@ -14,20 +14,20 @@ import (
 	"sync"
 	"time"
 
-	"deelook/internal/focas"
-	"deelook/internal/hub"
+	"sdt-lab/internal/focas"
+	"sdt-lab/internal/hub"
 )
 
 // Machines that can sample come from deemesh-hub's machine list (the
 // nc_focas2_fanuc ones), kept so sampling still works while the hub cannot
-// be reached, and from machines added in deelook itself (ids "L1", "L2"...),
-// for a deelook without a hub. They live in deelook.db (store.go), never in
+// be reached, and from machines added in sdt-lab itself (ids "L1", "L2"...),
+// for an sdt-lab without a hub. They live in sdt-lab.db (store.go), never in
 // a session file: those are handed to whoever needs the data, and CNC
 // addresses must not go with them.
 
 // machine is one machine that can sample. Host and port never go to
 // browsers. (The JSON names are those of the machines.json of earlier
-// builds, read once to move it into deelook.db.)
+// builds, read once to move it into sdt-lab.db.)
 type machine struct {
 	ID       string   `json:"id"`
 	Source   string   `json:"source"` // hub | local
@@ -46,7 +46,7 @@ func (mc machine) target() (target, error) {
 	return target{ID: mc.ID, Name: mc.Name, Host: mc.Host, Port: uint16(mc.Port)}, nil
 }
 
-// Machines is the machine list, kept in memory and saved to deelook.db
+// Machines is the machine list, kept in memory and saved to sdt-lab.db
 // whole on every change (it is a few rows).
 type Machines struct {
 	store *Store
@@ -59,10 +59,10 @@ type machineData struct {
 	Machines    []machine `json:"machines"`
 }
 
-// OpenMachines reads the machine list from deelook.db. When it is empty it
+// OpenMachines reads the machine list from sdt-lab.db. When it is empty it
 // takes the first of oldFiles (the machines.json of earlier builds) there
 // is, or the list an older single database held; the old files are removed
-// once the list is in deelook.db.
+// once the list is in sdt-lab.db.
 func OpenMachines(store *Store, oldFiles ...string) (*Machines, error) {
 	m := &Machines{store: store}
 	rows, err := store.index.Query(`SELECT id, source, name, host, port, axes, spindles, paths FROM machines`)
@@ -112,7 +112,7 @@ func OpenMachines(store *Store, oldFiles ...string) (*Machines, error) {
 	return m, nil
 }
 
-// save writes the list to deelook.db in one transaction; m.mu is held (or
+// save writes the list to sdt-lab.db in one transaction; m.mu is held (or
 // m not shared yet).
 func (m *Machines) save() error {
 	tx, err := m.store.index.Begin()
@@ -239,7 +239,7 @@ func (m *Machines) setNames(id string, axes, spindles []string, paths int) error
 }
 
 // addLocal adds a machine with a new id L<n>, n above every local id given
-// out before (kept in deelook.db), in the list, and taken (the highest one
+// out before (kept in sdt-lab.db), in the list, and taken (the highest one
 // recorded sessions keep), so a removed machine's sessions never pass for a
 // new one's.
 func (m *Machines) addLocal(name, host string, port int, axes, spindles []string, paths, taken int) (string, error) {
@@ -268,19 +268,19 @@ func (m *Machines) addLocal(name, host string, port int, axes, spindles []string
 	return id, m.store.setMeta("last_local_machine", strconv.Itoa(n+1))
 }
 
-// updateLocal changes a machine added in deelook.
+// updateLocal changes a machine added in sdt-lab.
 func (m *Machines) updateLocal(id string, change func(mc *machine)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	i := slices.IndexFunc(m.data.Machines, func(mc machine) bool { return mc.ID == id && mc.Source == "local" })
 	if i < 0 {
-		return errors.New("no such machine added in deelook (the hub's machines change on the hub)")
+		return errors.New("no such machine added in sdt-lab (the hub's machines change on the hub)")
 	}
 	change(&m.data.Machines[i])
 	return m.save()
 }
 
-// local is a machine added in deelook, as stored.
+// local is a machine added in sdt-lab, as stored.
 func (m *Machines) local(id string) (machine, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -296,7 +296,7 @@ func (m *Machines) deleteLocal(id string) error {
 	defer m.mu.Unlock()
 	i := slices.IndexFunc(m.data.Machines, func(mc machine) bool { return mc.ID == id && mc.Source == "local" })
 	if i < 0 {
-		return errors.New("no such machine added in deelook")
+		return errors.New("no such machine added in sdt-lab")
 	}
 	m.data.Machines = slices.Delete(m.data.Machines, i, i+1)
 	return m.save()
@@ -308,13 +308,13 @@ const hubWait = 3 * time.Second
 
 // machines returns every machine that can sample: the hub's (refreshed
 // from the hub when it answers, else as last stored) and those added in
-// deelook. hubErr says why the hub's list could not be refreshed.
+// sdt-lab. hubErr says why the hub's list could not be refreshed.
 func (m *Manager) machines(ctx context.Context) (list []machine, hubErr error) {
 	hctx, cancel := context.WithTimeout(ctx, hubWait)
 	ms, err := m.hub.Machines(hctx)
 	cancel()
 	if err == nil {
-		// a deelook.db deelook cannot write only loses the copy for later
+		// an sdt-lab.db sdt-lab cannot write only loses the copy for later
 		if serr := m.list.syncHub(ms, time.Now()); serr != nil {
 			log.Printf("machine list in %s: %v", indexName, serr)
 		}
@@ -332,11 +332,11 @@ func (m *Manager) target(ctx context.Context, id string) (target, error) {
 	if hubErr != nil {
 		return target{}, fmt.Errorf("machine %s is not known (and the hub cannot be reached: %v)", id, hubErr)
 	}
-	return target{}, fmt.Errorf("machine %s is not a Fanuc (nc_focas2_fanuc) machine on the hub nor one added in deelook", id)
+	return target{}, fmt.Errorf("machine %s is not a Fanuc (nc_focas2_fanuc) machine on the hub nor one added in sdt-lab", id)
 }
 
 // onHost runs fn on its own locked OS thread (a FOCAS2 handle belongs to
-// its thread), while nothing else in deelook talks to the host's sampler.
+// its thread), while nothing else in sdt-lab talks to the host's sampler.
 func (m *Manager) onHost(id, host string, fn func()) error {
 	m.mu.Lock()
 	if err := m.free(id, host); err != nil {
@@ -406,8 +406,8 @@ func (m *Manager) AddMachine(name, host string, port int) (string, error) {
 	return m.list.addLocal(name, host, port, axes, spindles, paths, taken)
 }
 
-// DeleteMachine removes a machine added in deelook (not one of the hub's).
-// UpdateMachine renames a machine added in deelook and, given a host or
+// DeleteMachine removes a machine added in sdt-lab (not one of the hub's).
+// UpdateMachine renames a machine added in sdt-lab and, given a host or
 // port, moves it to that address (an empty host or a 0 port keeps the one
 // it has). A new address must answer as a FOCAS2 CNC: its axis names are
 // read again, as when adding. Addresses only go in, never back out.
@@ -415,7 +415,7 @@ func (m *Manager) UpdateMachine(id, name, host string, port int) error {
 	name, host = strings.TrimSpace(name), strings.TrimSpace(host)
 	cur, ok := m.list.local(id)
 	if !ok {
-		return errors.New("no such machine added in deelook (the hub's machines change on the hub)")
+		return errors.New("no such machine added in sdt-lab (the hub's machines change on the hub)")
 	}
 	if port < 0 || port > 65535 {
 		return errors.New("the FOCAS2 port is 1 to 65535")

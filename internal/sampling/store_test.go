@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"deelook/internal/focas"
-	"deelook/internal/hub"
+	"sdt-lab/internal/focas"
+	"sdt-lab/internal/hub"
 )
 
 func TestStoreCSV(t *testing.T) {
@@ -104,7 +104,7 @@ func TestStoreCSV(t *testing.T) {
 		t.Errorf("times in the file: %q %q %q", startedAt, endedAt, receivedAt)
 	}
 
-	// a deelook started later finds it; deleting removes the file
+	// an sdt-lab started later finds it; deleting removes the file
 	st2, err := OpenStore(dir, "")
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestStoreCSV(t *testing.T) {
 		t.Errorf("after delete: %+v", list)
 	}
 	// the deleted session's number is not given out again, even by a
-	// deelook started later with no session file left
+	// sdt-lab started later with no session file left
 	st2.Close()
 	st3, err := OpenStore(dir, "")
 	if err != nil {
@@ -433,7 +433,7 @@ func TestConfigChannels2(t *testing.T) {
 }
 
 // TestStoreReconcile: the session list follows the sessions folder, and a
-// lost deelook.db is rebuilt from the files.
+// lost sdt-lab.db is rebuilt from the files.
 func TestStoreReconcile(t *testing.T) {
 	dir := t.TempDir()
 	st, err := OpenStore(dir, "")
@@ -479,7 +479,7 @@ func TestStoreReconcile(t *testing.T) {
 		t.Errorf("after deleting %d by hand: %v", a, got)
 	}
 
-	// session files of another deelook put in by hand: listed unless the
+	// session files of another sdt-lab put in by hand: listed unless the
 	// number is taken (its first session has a's free number, its second
 	// b's)
 	other, err := OpenStore(t.TempDir(), "")
@@ -511,7 +511,7 @@ func TestStoreReconcile(t *testing.T) {
 		t.Errorf("after deleting %d: %v, want [%d %d]", b, got, o2, o1)
 	}
 
-	// deelook.db lost: rebuilt from the files, numbering above them
+	// sdt-lab.db lost: rebuilt from the files, numbering above them
 	st.Close()
 	for _, f := range []string{indexName, indexName + "-wal", indexName + "-shm"} {
 		os.Remove(filepath.Join(dir, f))

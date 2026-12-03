@@ -19,26 +19,26 @@ import (
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 
-	"deelook/internal/hub"
-	"deelook/internal/sampling"
-	"deelook/internal/screens"
+	"sdt-lab/internal/hub"
+	"sdt-lab/internal/sampling"
+	"sdt-lab/internal/screens"
 )
 
 // helpText is the manual at / and /help, for people and agents alike: what
-// deelook is, its pages, settings, data and HTTP API. Browsers get it as a
+// sdt-lab is, its pages, settings, data and HTTP API. Browsers get it as a
 // page; anything else gets the Markdown itself.
 //
 //go:embed help.md
 var helpText string
 
-// statusLine in help.md stands where the state of this deelook goes.
-const statusLine = "_실행 중인 deelook의 `/help`에서는 여기에 허브 연결, FOCAS2 라이브러리, 기계, 수집, 디스크 상태가 나옵니다._"
+// statusLine in help.md stands where the state of this sdt-lab goes.
+const statusLine = "_실행 중인 sdt-lab의 `/help`에서는 여기에 허브 연결, FOCAS2 라이브러리, 기계, 수집, 디스크 상태가 나옵니다._"
 
-// help serves the manual with the state of this deelook in it: the hub, the
+// help serves the manual with the state of this sdt-lab in it: the hub, the
 // FOCAS2 library, the machines, sampling and the disk. Machine addresses
 // stay out of it, as out of every page.
 type help struct {
-	hub        *hub.Client // its address can change while deelook runs (hubsetting.go)
+	hub        *hub.Client // its address can change while sdt-lab runs (hubsetting.go)
 	defMachine string      // the machine setting: what /hmi shows without ?machine=
 	sampler    *sampling.Manager
 	dataDir    string
@@ -80,16 +80,16 @@ func (h *help) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, helpFoot)
 }
 
-// status is the state of this deelook as a Markdown list.
+// status is the state of this sdt-lab as a Markdown list.
 func (h *help) status(ctx context.Context) string {
 	var b strings.Builder
 	line := func(format string, a ...any) { fmt.Fprintf(&b, "- "+format+"\n", a...) }
 
 	line("이 페이지를 만든 때: %s", time.Now().Format("2006-01-02 15:04:05 -07:00"))
 	if v := buildInfo(); v != "" {
-		line("deelook %s, 빌드: %s", version, v)
+		line("sdt-lab %s, 빌드: %s", version, v)
 	} else {
-		line("deelook %s", version)
+		line("sdt-lab %s", version)
 	}
 
 	hctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -189,7 +189,7 @@ func (h *help) status(ctx context.Context) string {
 	for _, mc := range s.Machines {
 		switch {
 		case mc.Source == "local":
-			row(mc.ID, mc.Name, "deelook에 직접 추가", "`/sampling`", mc)
+			row(mc.ID, mc.Name, "sdt-lab에 직접 추가", "`/sampling`", mc)
 		case hubErr != nil: // the hub's, as last received
 			row(mc.ID, mc.Name, "허브 (마지막으로 받은 목록)", "`/sampling`", mc)
 		}
@@ -214,7 +214,7 @@ func code(s string) string {
 	return "`" + s + "`"
 }
 
-// buildInfo is the commit deelook was built from, when the build knew it.
+// buildInfo is the commit sdt-lab was built from, when the build knew it.
 func buildInfo() string {
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {
@@ -252,7 +252,7 @@ const helpHead = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>deelook 도움말</title>
+<title>sdt-lab 도움말</title>
 <link rel="alternate" type="text/markdown" href="/help.md">
 <script>
   // addresses of earlier builds: /#/ was the HMI, /#/sampling the sampling

@@ -10,12 +10,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"deelook/internal/focas"
-	"deelook/internal/hub"
+	"sdt-lab/internal/focas"
+	"sdt-lab/internal/hub"
 )
 
 // Manager runs at most one sampling session per machine: any Fanuc machine
-// on the hub's list, or added in deelook (machines.go).
+// on the hub's list, or added in sdt-lab (machines.go).
 type Manager struct {
 	hub   *hub.Client
 	store *Store
@@ -28,12 +28,12 @@ type Manager struct {
 	busy map[string]bool // hosts a read1shot is talking to
 }
 
-// NewManager takes the FOCAS2 library already loaded: deelook does not run
+// NewManager takes the FOCAS2 library already loaded: sdt-lab does not run
 // without one that has cnc_sdt*.
 // fanucProtocol is the hub protocol of the machines that can sample.
 const fanucProtocol = "nc_focas2_fanuc"
 
-// lib is nil when deelook found no usable FOCAS2 library (libErr says why,
+// lib is nil when sdt-lab found no usable FOCAS2 library (libErr says why,
 // libPath is where it looked): then the machine list, recorded sessions and
 // the reference still work, and every call that needs the CNC says so,
 // until one is uploaded (library.go).
@@ -43,7 +43,7 @@ func NewManager(c *hub.Client, store *Store, list *Machines, lib *focas.Lib, lib
 	return m
 }
 
-// libState is the FOCAS2 library deelook uses: loaded at start, or later
+// libState is the FOCAS2 library sdt-lab uses: loaded at start, or later
 // from an upload when there was none.
 type libState struct {
 	lib  *focas.Lib // nil: none, no sampling
@@ -204,7 +204,7 @@ func (r *run) status() Status {
 	return s
 }
 
-// Status of every machine that sampled since deelook started; the others
+// Status of every machine that sampled since sdt-lab started; the others
 // are idle.
 func (m *Manager) Status() []Status {
 	m.mu.Lock()

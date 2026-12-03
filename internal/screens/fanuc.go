@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"deelook/internal/hub"
+	"sdt-lab/internal/hub"
 )
 
 // Fanuc is the Fanuc 0i/30i HMI. Its views:

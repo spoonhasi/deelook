@@ -42,7 +42,7 @@ var (
 	maxTorque  = []Unit{u("16,384", "모터 최대 토크")}
 	rpm4096    = []Unit{u("4,096", "1 min⁻¹")}
 	// a spindle speed: unshifted, 16 bits overflow past about 8 min⁻¹ (on
-	// a 31i at about 1100 min⁻¹ the words swung across ±32000); shift 12
+	// the 31i bench at about 1100 min⁻¹ the words swung across ±32000); shift 12
 	// gives 1 = 1 min⁻¹ up to ±32,767 min⁻¹ (1095..1100 read right)
 	rpm4096s12 = []Unit{u("4,096", "1 min⁻¹"), uw("1", "1 min⁻¹", "시프트 12일 때")}
 	sensorAD   = []Unit{u("65,536", "1.48 V")}

@@ -10,7 +10,7 @@ import (
 	"github.com/ebitengine/purego"
 )
 
-// FindLibrary is the FOCAS2 library deelook uses from dir when -fwlib is not
+// FindLibrary is the FOCAS2 library sdt-lab uses from dir when -fwlib is not
 // given: the libfwlib32.so* there (Fanuc names its Linux builds so whatever
 // their bitness).
 func FindLibrary(dir string) string {

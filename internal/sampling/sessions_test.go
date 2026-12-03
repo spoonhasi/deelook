@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"deelook/internal/hub"
+	"sdt-lab/internal/hub"
 )
 
 // Five sessions over three days (in UTC+9, where the page is): listed by

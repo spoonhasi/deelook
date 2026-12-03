@@ -1,4 +1,4 @@
-// The sampling API of the deelook server (internal/sampling/http.go).
+// The sampling API of the sdt-lab server (internal/sampling/http.go).
 
 export type Mode = 'basic' | 'extended'
 export type Kind = 'servo' | 'spindle' | 'pmcbit' | 'pmcbyte' | 'pmcword' | 'cnc'
@@ -77,7 +77,7 @@ export interface LibraryUpload {
 }
 
 export interface MachineInfo {
-  machine: string // hub machine_id, or L1, L2... for machines added in deelook
+  machine: string // hub machine_id, or L1, L2... for machines added in sdt-lab
   name: string
   source: 'hub' | 'local'
   axes: string[] // empty when not known
@@ -89,7 +89,7 @@ export interface MachineInfo {
 
 export interface HubState {
   ok: boolean
-  off?: boolean // no hub address: deelook runs without deemesh
+  off?: boolean // no hub address: sdt-lab runs without deemesh
   error?: string
   syncedAt?: string // when the hub's machine list was last received
 }
@@ -200,11 +200,12 @@ export const isPmc = (k: Kind) => k === 'pmcbit' || k === 'pmcbyte' || k === 'pm
 /**
  * How long from its first sample an extended sampling's PMC channels may
  * carry the previous sampling's values: 8 ms when it has no PMC bookmark,
- * else 0. Measured on a 31i and a 31i-B5 (2026-12-01): without a PMC
+ * else 0. Measured on three FANUC CNCs, a 31i-B5 among them (2026-12):
+ * without a PMC
  * trigger the first 8 ms (8 points at 1 ms, 32 at 0.25 ms) of a PMC
  * channel repeat what the same io slot held last time; with any PMC
  * trigger, even one that never fires, they are right from the start.
- * deelook keeps the data as received and marks the stretch.
+ * sdt-lab keeps the data as received and marks the stretch.
  */
 export function pmcStaleUs(c: Config): number {
   return c.mode === 'extended' && !c.trigger?.signal && c.channels.some((ch) => isPmc(ch.kind)) ? 8000 : 0
@@ -266,7 +267,7 @@ export const api = {
   machines: () => get<{ library?: Library; hub: HubState; machines: MachineInfo[] }>('/api/sampling/machines'),
   addMachine: (name: string, host: string, port: number) =>
     post<{ machine: string }>('/api/sampling/machines', { name, host, port }),
-  /** What the page stored under key in deelook.db, null when nothing yet. */
+  /** What the page stored under key in sdt-lab.db, null when nothing yet. */
   ui: <T>(key: string) => get<T | null>(`/api/ui/${encodeURIComponent(key)}`),
   /** Stores value under key; keepalive lets it finish while the page is being left. */
   setUI: async (key: string, value: unknown) => {
@@ -288,7 +289,7 @@ export const api = {
   oneshot: (id: string, servoPeriodUs: number, channels: ChannelConfig[]) =>
     post<OneShotResult>(`${m(id)}/oneshot`, { servoPeriodUs, channels }),
   live: (id: string) => get<Live>(`${m(id)}/live?window=3s&buckets=600`),
-  /** Uploads one FOCAS2 library file (only the FANUC files deelook knows are taken). */
+  /** Uploads one FOCAS2 library file (only the FANUC files sdt-lab knows are taken). */
   uploadLibrary: async (file: File): Promise<LibraryUpload> => {
     const r = await fetch('/api/sampling/library', {
       method: 'POST',

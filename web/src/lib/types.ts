@@ -1,4 +1,4 @@
-// What the deelook server sends on every poll (internal/live.Snapshot).
+// What the sdt-lab server sends on every poll (internal/live.Snapshot).
 
 /** One deemesh answer: status 0 with a value, or a negative status with an error. */
 export interface Envelope {

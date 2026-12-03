@@ -12,16 +12,16 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"deelook/internal/focas"
+	"sdt-lab/internal/focas"
 )
 
 // Without a FOCAS2 library the sampling page takes one by upload: a
-// library is code deelook runs, so only the FANUC files deelook was tried
+// library is code sdt-lab runs, so only the FANUC files sdt-lab was tried
 // with (fwlib/README.md, by SHA-256) go in this way. Any other build still
 // works when put next to the executable (or named by fwlib) by hand. The
 // files are kept in the data folder's fwlib/ and never leave this PC.
 
-// knownLib is a FANUC FOCAS2 library file deelook was tried with.
+// knownLib is a FANUC FOCAS2 library file sdt-lab was tried with.
 type knownLib struct{ name, platform, version string }
 
 var knownLibs = map[string]knownLib{
@@ -61,7 +61,7 @@ func (m *Manager) handleLibrary(w http.ResponseWriter, r *http.Request) {
 	m.libMu.Lock()
 	defer m.libMu.Unlock()
 	if m.library().lib != nil {
-		http.Error(w, "a FOCAS2 library is loaded already: to use another, put it next to the executable and restart deelook",
+		http.Error(w, "a FOCAS2 library is loaded already: to use another, put it next to the executable and restart sdt-lab",
 			http.StatusConflict)
 		return
 	}
@@ -73,12 +73,12 @@ func (m *Manager) handleLibrary(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256(body)
 	k, ok := knownLibs[hex.EncodeToString(sum[:])]
 	if !ok {
-		http.Error(w, fmt.Sprintf("deelook이 확인한 FANUC FOCAS2 파일이 아닙니다 (SHA-256 %x…). "+
-			"다른 판은 실행 파일 옆에 직접 넣고 deelook을 다시 시작하면 씁니다", sum[:6]), http.StatusBadRequest)
+		http.Error(w, fmt.Sprintf("sdt-lab이 확인한 FANUC FOCAS2 파일이 아닙니다 (SHA-256 %x…). "+
+			"다른 판은 실행 파일 옆에 직접 넣고 sdt-lab을 다시 시작하면 씁니다", sum[:6]), http.StatusBadRequest)
 		return
 	}
 	if k.platform != platform {
-		http.Error(w, fmt.Sprintf("%s %s는 %s용입니다 (이 deelook은 %s)", k.name, k.version, k.platform, platform),
+		http.Error(w, fmt.Sprintf("%s %s는 %s용입니다 (이 sdt-lab은 %s)", k.name, k.version, k.platform, platform),
 			http.StatusBadRequest)
 		return
 	}

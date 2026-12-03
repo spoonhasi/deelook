@@ -1,6 +1,7 @@
 package focas
 
 import (
+	"fmt"
 	"os"
 	"runtime"
 	"strconv"
@@ -40,11 +41,7 @@ func TestSampling(t *testing.T) {
 		rc := int16(uint16(syscallN(p, uintptr(h.h), uintptr(unsafe.Pointer(&buf[0])))))
 		t.Logf("cnc_statinfo rc=%d", rc)
 	}
-	t.Logf("cancel: %v", h.Cancel())
-	t.Logf("clear: %v", h.ClearChannels())
-	if err := h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}}, Unlimited); err != nil {
-		t.Fatal(err)
-	}
+	claim(t, h, func() error { return h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}}, Unlimited) })
 	if err := h.Start(1, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +57,7 @@ func TestSampling(t *testing.T) {
 		total += int(r.Counts[0])
 		t.Logf("read stat=%d count=%d", stat, r.Counts[0])
 	}
-	t.Logf("cancel: %v, %d samples", h.Cancel(), total)
+	t.Logf("cancel: %v, clear: %v, %d samples", h.Cancel(), h.ClearChannels(), total)
 	if total == 0 {
 		t.Error("no samples")
 	}
@@ -100,7 +97,6 @@ func TestSamplingSetups(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h.Free()
-	t.Logf("cancel: %v / clear: %v", h.Cancel(), h.ClearChannels())
 	chs := []Channel{{Type: 3, ChNo: 1, Axis: 1}}
 	if which == "mixed" {
 		chs = []Channel{
@@ -109,9 +105,7 @@ func TestSamplingSetups(t *testing.T) {
 			{Type: 1, ChNo: 3, Axis: -1},
 		}
 	}
-	if err := h.SetChannels(chs, Unlimited); err != nil {
-		t.Fatal(err)
-	}
+	claim(t, h, func() error { return h.SetChannels(chs, Unlimited) })
 	if err := h.Start(1, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +113,7 @@ func TestSamplingSetups(t *testing.T) {
 	defer r.Close()
 	time.Sleep(500 * time.Millisecond)
 	stat, err := r.Read()
-	t.Logf("read stat=%d err=%v counts=%v cancel=%v", stat, err, r.Counts, h.Cancel())
+	t.Logf("read stat=%d err=%v counts=%v cancel=%v clear=%v", stat, err, r.Counts, h.Cancel(), h.ClearChannels())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,12 +121,16 @@ func TestSamplingSetups(t *testing.T) {
 
 // TestFeatures tries one cnc_sdt* feature against a real CNC, picked with
 // FOCAS_CASE: names (axis and spindle names), fixed (a set number of points, then End), oneshot
-// (cnc_sdtread1shot), seq (wait for a block number, then cancel), ext
+// (cnc_sdtread1shot), seq (wait for a block number, then cancel), mark
+// (where a trigger mark lands against the PMC edge), ext
 // (cnc_sdtsetchnl2 with the channels FOCAS_EXT lists in order: servo with
 // type FOCAS_TYPE, pmc = the FOCAS_PMC bit like Y0.4, cnc = path 1 N
 // number, byte/word = FOCAS_BYTE like F1; cnc_sdtstartsmpl2 marking the
 // PMC bit's rise and fall; FOCAS_DUMP=1 logs each channel's raw words).
-// ext found that a PMC bit channel must be the last one.
+// ext found that a PMC bit channel must be the last one. Like sdt-lab, a
+// case sets its channels with claim, so it leaves another program's
+// sampling alone, and clears only its own at the end; recover is the one
+// case that tidies up whatever is there.
 func TestFeatures(t *testing.T) {
 	path, host := os.Getenv("FOCAS_LIB"), os.Getenv("FOCAS_HOST")
 	port, _ := strconv.Atoi(os.Getenv("FOCAS_PORT"))
@@ -152,9 +150,6 @@ func TestFeatures(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h.Free()
-	// a clean start, which deelook itself does not do: this cancels and cuts
-	// whatever samples the CNC, another program's sampling too (case others)
-	_, _ = h.Cancel(), h.ClearChannels()
 	tcmd := []Channel{{Type: 3, ChNo: 1, Axis: 1}, {Type: 1, ChNo: 2, Axis: -1}}
 
 	switch which {
@@ -166,13 +161,11 @@ func TestFeatures(t *testing.T) {
 			period = 2 << 8
 		}
 		chs := []Channel{{Type: 3, ChNo: 1, Axis: 1, Shift: period}, {Type: 0, ChNo: 2, Axis: 1, Shift: period}, {Type: 1, ChNo: 3, Axis: -1}}
-		if err := h.SetChannels(chs, Unlimited); err != nil {
-			t.Fatal(err)
-		}
+		claim(t, h, func() error { return h.SetChannels(chs, Unlimited) })
 		if err := h.Start(1, 0); err != nil {
 			t.Fatal(err)
 		}
-		defer func() { t.Logf("cancel %v", h.Cancel()) }()
+		defer func() { t.Logf("cancel %v, clear %v", h.Cancel(), h.ClearChannels()) }()
 		r := h.NewReader(3, 8192)
 		defer r.Close()
 		began := time.Now()
@@ -198,13 +191,11 @@ func TestFeatures(t *testing.T) {
 		// any of them (measured: datanum/2 points a channel, so 2*datanum
 		// words at 0.25 ms; never past the count returned)
 		chs := []Channel{{Type: 3, ChNo: 1, Axis: 1, Shift: 2 << 8}, {Type: 1, ChNo: 2, Axis: -1}}
-		if err := h.SetChannels(chs, Unlimited); err != nil {
-			t.Fatal(err)
-		}
+		claim(t, h, func() error { return h.SetChannels(chs, Unlimited) })
 		if err := h.Start(1, 0); err != nil {
 			t.Fatal(err)
 		}
-		defer func() { t.Logf("cancel %v", h.Cancel()) }()
+		defer func() { t.Logf("cancel %v, clear %v", h.Cancel(), h.ClearChannels()) }()
 		r := h.NewReader(len(chs), 8192)
 		defer r.Close()
 		for _, d := range []int32{8, 64, 256, 1024, 8192} {
@@ -270,7 +261,9 @@ func TestFeatures(t *testing.T) {
 		step := os.Getenv("FOCAS_STEP")
 		if step == "clearfirst" {
 			// as over, but B clears once its setchnl shows nobody samples
-			t.Logf("A setchnl 3: %v", h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}, {Type: 0, ChNo: 2, Axis: 1}, {Type: 1, ChNo: 3, Axis: -1}}, Unlimited))
+			claim(t, h, func() error {
+				return h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}, {Type: 0, ChNo: 2, Axis: 1}, {Type: 1, ChNo: 3, Axis: -1}}, Unlimited)
+			}) // A leaves these set
 			onB(func(hb *Handle) {
 				t.Logf("B setchnl 1 over A's 3: %v", hb.SetChannels(one, Unlimited))
 				t.Logf("B clrchnl: %v", hb.ClearChannels())
@@ -289,7 +282,9 @@ func TestFeatures(t *testing.T) {
 			return
 		}
 		if step == "over" {
-			t.Logf("A setchnl 3: %v", h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}, {Type: 0, ChNo: 2, Axis: 1}, {Type: 1, ChNo: 3, Axis: -1}}, Unlimited))
+			claim(t, h, func() error {
+				return h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}, {Type: 0, ChNo: 2, Axis: 1}, {Type: 1, ChNo: 3, Axis: -1}}, Unlimited)
+			}) // A leaves these set
 			onB(func(hb *Handle) {
 				t.Logf("B setchnl 1 over A's 3: %v", hb.SetChannels(one, Unlimited))
 				t.Logf("B start: %v", hb.Start(1, 0))
@@ -305,9 +300,7 @@ func TestFeatures(t *testing.T) {
 			})
 			return
 		}
-		if err := h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}}, Unlimited); err != nil {
-			t.Fatal(err)
-		}
+		claim(t, h, func() error { return h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}}, Unlimited) })
 		if err := h.Start(1, 0); err != nil {
 			t.Fatal(err)
 		}
@@ -322,7 +315,7 @@ func TestFeatures(t *testing.T) {
 		}
 		if step == "hold" {
 			// A samples for FOCAS_HOLD seconds (default 10), to see what a
-			// deelook trying to start meanwhile does to it
+			// sdt-lab trying to start meanwhile does to it
 			began := time.Now()
 			total, zero := 0, 0
 			for time.Since(began) < time.Duration(envInt("FOCAS_HOLD", 10))*time.Second {
@@ -356,19 +349,80 @@ func TestFeatures(t *testing.T) {
 		})
 		readA("B " + step)
 		t.Logf("A cancel: %v, A clrchnl: %v", h.Cancel(), h.ClearChannels())
+	case "mark":
+		// where a trigger mark lands: an extended sampling of servo axis 1 and
+		// the PMC bit FOCAS_PMC (default R9091.6, which the PMC turns on and
+		// off every 0.5 s) at FOCAS_PERIOD (250 or 1000), marking its rise and
+		// fall; for each read that carries a mark, the bit's points around
+		// the end of that read ("|" between the read's last point and the
+		// next read's first)
+		period := uint16(0)
+		if os.Getenv("FOCAS_PERIOD") == "250" {
+			period = 2 << 8
+		}
+		sig := os.Getenv("FOCAS_PMC")
+		if sig == "" {
+			sig = "R9091.6"
+		}
+		k := strings.IndexByte(PmcKinds, sig[0])
+		dot := strings.IndexByte(sig, '.')
+		no, _ := strconv.Atoi(sig[1:dot])
+		bit, _ := strconv.Atoi(sig[dot+1:])
+		pmc := PmcSignal{Unit: 1, Adr: int8(k), Bit: uint8(bit), No: uint16(no)}
+		bitCh := Channel2{ChNo: 2, Axis: AxisPmcBit, Shift: period}
+		bitCh.IO[0] = pmc
+		chs := []Channel2{{Type: 3, ChNo: 1, Axis: 1, Shift: period}, bitCh}
+		claim(t, h, func() error { return h.SetChannels2(chs, Unlimited) })
+		if err := h.Start2(1, TrgUp|TrgDown, TrgData{Pmc: pmc}); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { t.Logf("end2 %v / clear %v", h.End2(), h.ClearChannels()) }()
+		r := h.NewReader(len(chs), 1024)
+		defer r.Close()
+		var all []uint16 // the bit channel's points, in order
+		type mark struct {
+			end  int // points before the read's end: its last point is all[end-1]
+			bits uint16
+		}
+		var marks []mark
+		began := time.Now()
+		for time.Since(began) < 4*time.Second {
+			time.Sleep(20 * time.Millisecond)
+			trg, err := r.Read2()
+			if err != nil {
+				t.Fatal(err)
+			}
+			all = append(all, r.Data[1][:max(r.Counts[1], 0)]...)
+			if trg&(TrgUp|TrgDown) != 0 {
+				marks = append(marks, mark{len(all), trg})
+			}
+		}
+		for _, m := range marks {
+			var w strings.Builder
+			for i := max(m.end-4, 0); i < min(m.end+4, len(all)); i++ {
+				if i == m.end {
+					w.WriteString("| ")
+				}
+				fmt.Fprintf(&w, "%d ", all[i])
+			}
+			t.Logf("mark %#04x after point %d: %s", m.bits, m.end-1, w.String())
+		}
 	case "names":
 		axes, spindles, paths, err := h.Names()
 		t.Logf("paths %d axes %q spindles %q err %v", paths, axes, spindles, err)
 	case "recover":
-		// after a failed cnc_sdtreadsmpl2 the CNC wants cnc_sdtendsmpl2
+		// tidies up after a test that died: whatever samples the CNC is ended
+		// and its channels cleared, another program's sampling too (the one
+		// case that does; after a failed cnc_sdtreadsmpl2 the CNC wants
+		// cnc_sdtendsmpl2). Run it only when nothing else should be sampling.
 		t.Logf("end2: %v / end: %v / cancel: %v / clear: %v", h.End2(), h.End(), h.Cancel(), h.ClearChannels())
 	case "fixed":
-		if err := h.SetChannels(tcmd, 2000); err != nil {
-			t.Fatal(err)
-		}
+		claim(t, h, func() error { return h.SetChannels(tcmd, 2000) })
 		if err := h.Start(1, 0); err != nil {
 			t.Fatal(err)
 		}
+		// after End (or if it never ends) cancel answers EW_REJECT or stops it
+		defer func() { t.Logf("cancel %v, clear %v", h.Cancel(), h.ClearChannels()) }()
 		r := h.NewReader(2, 4096)
 		defer r.Close()
 		total := [2]int{}
@@ -387,9 +441,7 @@ func TestFeatures(t *testing.T) {
 		}
 		t.Errorf("never ended: %v", total)
 	case "oneshot":
-		if err := h.SetChannels(tcmd, Unlimited); err != nil {
-			t.Fatal(err)
-		}
+		claim(t, h, func() error { return h.SetChannels(tcmd, Unlimited) })
 		for range 3 {
 			d, err := h.ReadOnce()
 			t.Logf("read1shot %v %v", d, err)
@@ -397,9 +449,7 @@ func TestFeatures(t *testing.T) {
 		}
 		t.Logf("clear: %v", h.ClearChannels())
 	case "seq":
-		if err := h.SetChannels(tcmd, Unlimited); err != nil {
-			t.Fatal(err)
-		}
+		claim(t, h, func() error { return h.SetChannels(tcmd, Unlimited) })
 		if err := h.Start(1, 9999); err != nil {
 			t.Fatal(err)
 		}
@@ -410,7 +460,7 @@ func TestFeatures(t *testing.T) {
 			stat, err := r.Read()
 			t.Logf("stat=%d counts=%v err=%v", stat, r.Counts, err)
 		}
-		t.Logf("cancel: %v", h.Cancel())
+		t.Logf("cancel: %v, clear: %v", h.Cancel(), h.ClearChannels())
 	case "ext":
 		if !lib.Extended() {
 			t.Skip("no cnc_sdt*2 in this library")
@@ -425,10 +475,12 @@ func TestFeatures(t *testing.T) {
 			pmc = PmcSignal{Unit: 1, Adr: int8(k), Bit: uint8(bit), No: uint16(no)}
 		}
 		// FOCAS_EXT picks the channels in order: servo (X TCMD), pmc (the
-		// FOCAS_PMC bit), cnc (path 1 N number); default servo,pmc,cnc
+		// FOCAS_PMC bit), cnc (path 1 N number); default servo,cnc,pmc, the PMC
+		// bit channel last as it must be (FOCAS_EXT=servo,pmc,cnc shows why:
+		// docs/cnc-sdt.md, pitfall 7)
 		kinds := strings.Split(os.Getenv("FOCAS_EXT"), ",")
 		if kinds[0] == "" {
-			kinds = []string{"servo", "pmc", "cnc"}
+			kinds = []string{"servo", "cnc", "pmc"}
 		}
 		var chs []Channel2
 		for i, k := range kinds {
@@ -441,7 +493,7 @@ func TestFeatures(t *testing.T) {
 				c.IO[0] = pmc
 			case "cnc":
 				c.Type, c.Axis = 2, AxisCncInfo+1
-			case "byte", "word": // FOCAS_BYTE like F1 (30i-B or later)
+			case "byte", "word": // FOCAS_BYTE like F1 (30i-B or later with newer software)
 				a := os.Getenv("FOCAS_BYTE")
 				no, _ := strconv.Atoi(a[1:])
 				c.Axis = map[string]int8{"byte": AxisPmcByte, "word": AxisPmcWord}[k]
@@ -451,17 +503,15 @@ func TestFeatures(t *testing.T) {
 		}
 		points, _ := strconv.Atoi(os.Getenv("FOCAS_POINTS"))
 		if points == 0 {
-			points = 10000 // cnc_sdtsetchnl2 wants 8 or more; -1 is not documented for it
+			points = 10000 // 8 or more; -1 (until stopped) works too, though only cnc_sdtsetchnl's reference page names it
 		}
-		if err := h.SetChannels2(chs, int32(points)); err != nil {
-			t.Fatal(err)
-		}
+		claim(t, h, func() error { return h.SetChannels2(chs, int32(points)) })
 		if err := h.Start2(1, TrgUp|TrgDown, TrgData{Pmc: pmc}); err != nil {
 			t.Fatal(err)
 		}
 		// a failed cnc_sdtreadsmpl2 needs cnc_sdtendsmpl2, or the CNC's
 		// sampler stays stuck (NC Guide then refused every new connection)
-		defer func() { t.Logf("cleanup: end2 %v / cancel %v", h.End2(), h.Cancel()) }()
+		defer func() { t.Logf("cleanup: end2 %v / cancel %v / clear %v", h.End2(), h.Cancel(), h.ClearChannels()) }()
 		size, _ := strconv.Atoi(os.Getenv("FOCAS_N"))
 		if size == 0 {
 			size = 8192
@@ -482,18 +532,25 @@ func TestFeatures(t *testing.T) {
 				t.Errorf("read %d at %v: %v", i, time.Since(began).Round(time.Millisecond), err)
 				return
 			}
-			last := func(c int) uint16 {
-				if c >= len(chs) || r.Counts[c] == 0 {
+			// the newest word of the channel of a kind (0 if none)
+			last := func(kind string) uint16 {
+				c := -1
+				for i, k := range kinds {
+					if k == kind {
+						c = i
+					}
+				}
+				if c < 0 || c >= len(chs) || r.Counts[c] == 0 {
 					return 0
 				}
 				return r.Data[c][r.Counts[c]-1]
 			}
 			if trg != 0 || i%(2000/every) == 0 || os.Getenv("FOCAS_VERBOSE") != "" {
-				t.Logf("read %d at %v (took %v) trg=%#04x counts=%v last pmc=%04x N=%d", i, time.Since(began).Round(time.Millisecond), took.Round(time.Millisecond), trg, r.Counts, last(1), last(2))
+				t.Logf("read %d at %v (took %v) trg=%#04x counts=%v last pmc=%04x N=%d", i, time.Since(began).Round(time.Millisecond), took.Round(time.Millisecond), trg, r.Counts, last("pmc"), last("cnc"))
 			}
 			if i < 4 && os.Getenv("FOCAS_DUMP") != "" {
 				// the raw words of each channel, to see how the library lays them out
-				for c := range 3 {
+				for c := range chs {
 					t.Logf("  ch%d: %v", c+1, r.Data[c][:min(int(r.Counts[c]), 64)])
 				}
 			}
@@ -541,5 +598,27 @@ func TestOneCall(t *testing.T) {
 		t.Logf("setchnl: %v", h.SetChannels([]Channel{{Type: 1, ChNo: 1, Axis: -1}}, Unlimited))
 	case "setchnl3": // leaves 3 channels set, as a connection that died would
 		t.Logf("setchnl 3, left set: %v", h.SetChannels([]Channel{{Type: 3, ChNo: 1, Axis: 1}, {Type: 0, ChNo: 2, Axis: 1}, {Type: 1, ChNo: 3, Axis: -1}}, Unlimited))
+	}
+}
+
+// claim sets the sampling channels as sdt-lab does (docs/cnc-sdt.md, call
+// order and pitfall 3): set first, without tidying anything up, and only
+// when that takes clear and set again, so channels a dead connection left
+// set do not stay in the way. Refused (EW_REJECT, EW_BUSY), another
+// connection samples the CNC: the test stops and leaves it alone.
+// (FOCAS_CASE=recover tidies up after a test of ours that died.)
+func claim(t *testing.T, h *Handle, set func() error) {
+	t.Helper()
+	if err := set(); err != nil {
+		if Is(err, EW_REJECT) || Is(err, EW_BUSY) {
+			t.Fatalf("%v: another connection samples this CNC, left alone (FOCAS_CASE=recover tidies up after a test of ours that died)", err)
+		}
+		t.Fatal(err)
+	}
+	if err := h.ClearChannels(); err != nil {
+		t.Fatal(err)
+	}
+	if err := set(); err != nil {
+		t.Fatal(err)
 	}
 }

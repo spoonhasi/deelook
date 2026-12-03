@@ -95,7 +95,7 @@
   let panels = $state(loadPanels())
   function loadPanels(): boolean {
     try {
-      return localStorage.getItem('deelook.panels') !== 'off'
+      return localStorage.getItem('sdt-lab.panels') !== 'off'
     } catch {
       return true
     }
@@ -103,7 +103,7 @@
   function togglePanels() {
     panels = !panels
     try {
-      localStorage.setItem('deelook.panels', panels ? 'on' : 'off')
+      localStorage.setItem('sdt-lab.panels', panels ? 'on' : 'off')
     } catch {
       // private window: keep the choice for this page only
     }

@@ -1,6 +1,6 @@
 // What the cnc_sdt* references (inventcom, revision 2026-03-24) say beyond
 // the data type tables (those come from the server), in Korean, so the
-// page answers what the reference pages would. Plus what deelook measured.
+// page answers what the reference pages would. Plus what sdt-lab measured.
 
 /** PMC address kinds in PMC_DATA.adr order (0..13). */
 export const PMC_KINDS: { letter: string; meaning: string; trigger: boolean; note?: string }[] = [
@@ -52,7 +52,7 @@ const EXPLAIN: Explain[] = [
   { code: 'EW_REJECT', detail: 1, fns: ['cnc_sdtreadsmpl', 'cnc_sdtreadsmpl2'], text: '샘플링 시작 함수를 부르지 않았음' },
   { code: 'EW_REJECT', detail: 2, fns: ['cnc_sdtread1shot'], text: '채널 설정이 끝나지 않음' },
   { code: 'EW_REJECT', detail: 3, fns: ['cnc_sdtread1shot'], text: '그 밖의 오류' },
-  { code: 'EW_REJECT', fns: ['cnc_sdtsetchnl', 'cnc_sdtsetchnl2'], text: '이미 샘플링 중 (다른 연결·프로그램 포함). deelook은 그 샘플링을 끊지 않으니 그쪽이 끝난 뒤에 다시. Servo Guide를 쓰는 중이어도 거부됨' },
+  { code: 'EW_REJECT', fns: ['cnc_sdtsetchnl', 'cnc_sdtsetchnl2'], text: '이미 샘플링 중 (다른 연결·프로그램 포함). sdt-lab은 그 샘플링을 끊지 않으니 그쪽이 끝난 뒤에 다시. Servo Guide를 쓰는 중이어도 거부됨' },
   { code: 'EW_REJECT', text: 'CNC가 실행을 거부함. Servo Guide(Mate)를 쓰는 중이면 cnc_sdt* 전체가 거부됨' },
   { code: 'EW_DATA', fns: ['cnc_sdtstartsmpl'], text: '채널 설정이 안 되었거나 틀림' },
   { code: 'EW_DATA', fns: ['cnc_sdtstartsmpl2'], text: '책갈피(트리거) 조건(condition)이 틀림' },

@@ -1,6 +1,6 @@
 <script lang="ts">
   // MDI keyboard of NC Guide. The function keys and PAGE keys change what
-  // this browser shows; the rest are drawn but do nothing (deelook is read
+  // this browser shows; the rest are drawn but do nothing (sdt-lab is read
   // only and never sends a key to the machine).
   import type { Fn } from '../nav.svelte'
 

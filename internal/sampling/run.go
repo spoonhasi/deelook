@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"deelook/internal/focas"
+	"sdt-lab/internal/focas"
 )
 
 const (
@@ -30,9 +30,9 @@ type target struct {
 
 // Event is a moment the CNC marked (cnc_sdtreadsmpl2 trigger bits).
 type Event struct {
-	TimeUs int64     `json:"timeUs"` // from the first sample, at the last point read with the mark
+	TimeUs int64     `json:"timeUs"` // from the first sample: the first point after the read that carried the mark, the first at the new state
 	Bits   uint16    `json:"bits"`   // focas.TrgSeq, TrgUp, TrgDown, TrgEnded as the CNC reported them
-	At     time.Time `json:"at"`     // when deelook received it
+	At     time.Time `json:"at"`     // when sdt-lab received it
 }
 
 // Call is one FOCAS2 call other than the repeated reads, for the browser
@@ -334,9 +334,14 @@ func (r *run) loop() {
 					r.state = "running"
 				}
 			}
-			// a trigger shows in the one read that ends at it; after the end
-			// (STSM) every read repeats the bits, but the loop stops there
-			if bits, at := mark(trg, max(read0-1, 0), limit); bits != 0 {
+			// a trigger cuts the read that carries it short just before the
+			// moment: that read's last point is still the old state and the
+			// next read's first point, point read0, the first at the new one
+			// (measured on the 31i bench, 2026-12-03, PMC rise and fall at 1 ms
+			// and 0.25 ms, every mark: FOCAS_CASE=mark). The mark goes there.
+			// After the end (STSM) every read repeats the bits, but the loop
+			// stops there.
+			if bits, at := mark(trg, read0, limit); bits != 0 {
 				e := Event{TimeUs: at * int64(r.cfg.PeriodUs(0)), Bits: bits, At: now}
 				pending.events = append(pending.events, e)
 				r.events = append(r.events, e)
@@ -431,7 +436,9 @@ func (r *run) closeSampling(h *focas.Handle, finished bool) {
 
 // claim sets the sampling channels with set (cnc_sdtsetchnl or
 // cnc_sdtsetchnl2, named fn) where no other connection samples the CNC,
-// and touches nothing else first. Measured on a 31i (2026-12-01), while
+// first calling nothing that could cut another's sampling short (an
+// extended setup has only tried cnc_sdtendsmpl2, which a live sampling
+// refuses). Measured on the 31i bench (2026-12-01), while
 // another connection samples (basic): cnc_sdtclrchnl cuts its data
 // although it answers EW_REJECT, from this process or another;
 // cnc_sdtcancelsmpl cancels its sampling from another handle in the same
@@ -450,7 +457,7 @@ func (r *run) claim(fn string, set, clear func() error) error {
 	err := r.call(fn, set)
 	switch {
 	case focas.Is(err, focas.EW_REJECT):
-		return fmt.Errorf("%w: another connection is sampling this CNC, or left its sampling running (deelook does not cut another's sampling short)", err)
+		return fmt.Errorf("%w: another connection is sampling this CNC, or left its sampling running (sdt-lab does not cut another's sampling short)", err)
 	case focas.Is(err, focas.EW_BUSY):
 		return fmt.Errorf("%w: another connection is setting up sampling on this CNC (try again once it has started or given up)", err)
 	case err != nil:

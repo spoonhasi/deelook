@@ -1,6 +1,6 @@
 <script lang="ts">
   // Machine operator panel ("Main Panel" of NC Guide): 5 x 11 keys, each
-  // with its lamp above. The keys only show state; deelook never presses them.
+  // with its lamp above. The keys only show state; sdt-lab never presses them.
   import type { Envelope } from '../../../lib/types'
   import { lampOn, type Lamp } from './lamps'
 

@@ -1,9 +1,9 @@
 package main
 
-// The deemesh-hub address can be changed while deelook runs (the address
+// The deemesh-hub address can be changed while sdt-lab runs (the address
 // at the top right of every page): it applies at once and is written into
-// deelook.toml, which keeps holding the values in use. An empty address
-// runs deelook without deemesh: no HMI screens, sampling on the machines
+// sdt-lab.toml, which keeps holding the values in use. An empty address
+// runs sdt-lab without deemesh: no HMI screens, sampling on the machines
 // added by address.
 
 import (
@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"deelook/internal/hub"
+	"sdt-lab/internal/hub"
 
 	"github.com/BurntSushi/toml"
 )
@@ -80,7 +80,7 @@ func setSetting(path, key string, value any) error {
 	if !done {
 		lines = append(lines[:tables], append([]string{line}, lines[tables:]...)...)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".deelook-*.toml")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".sdt-lab-*.toml")
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ type hubInfo struct {
 	OK       bool   `json:"ok"`                // it answered
 	Machines int    `json:"machines"`          // on its list
 	Error    string `json:"error,omitempty"`   // why it did not
-	Warning  string `json:"warning,omitempty"` // applied, but not written into deelook.toml
+	Warning  string `json:"warning,omitempty"` // applied, but not written into sdt-lab.toml
 }
 
 func hubState(ctx context.Context, hc *hub.Client) hubInfo {

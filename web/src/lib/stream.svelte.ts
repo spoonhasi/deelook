@@ -1,7 +1,7 @@
 import type { Snapshot } from './types'
 
 /**
- * Follows one view's snapshots from the deelook server (Server-Sent Events).
+ * Follows one view's snapshots from the sdt-lab server (Server-Sent Events).
  * The browser reconnects by itself after a network drop; when the server
  * refuses the stream (unknown machine, hub down) the reason is fetched for
  * display and the stream is retried a few seconds later.
@@ -40,7 +40,7 @@ export class ScreenStream {
     }
     es.onerror = () => {
       if (es.readyState !== EventSource.CLOSED) {
-        this.problem = 'deelook 서버에 다시 연결하는 중'
+        this.problem = 'sdt-lab 서버에 다시 연결하는 중'
         return
       }
       void this.#explain()
@@ -52,9 +52,9 @@ export class ScreenStream {
   async #explain() {
     try {
       const r = await fetch(this.#url, { signal: AbortSignal.timeout(3000) })
-      this.problem = r.ok ? 'deelook 서버에 다시 연결하는 중' : (await r.text()).trim() || `HTTP ${r.status}`
+      this.problem = r.ok ? 'sdt-lab 서버에 다시 연결하는 중' : (await r.text()).trim() || `HTTP ${r.status}`
     } catch {
-      this.problem = 'deelook 서버에 연결할 수 없습니다'
+      this.problem = 'sdt-lab 서버에 연결할 수 없습니다'
     }
   }
 

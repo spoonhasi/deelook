@@ -87,7 +87,7 @@
 
   // the machines come from two lists, one shown at a time: the hub's and
   // those added here by address. The list and the machine picked in each are
-  // kept in deelook.db (ui.go), like each machine's setup below.
+  // kept in sdt-lab.db (ui.go), like each machine's setup below.
   type Source = 'hub' | 'local'
   let source = $state<Source>('hub')
   const hubMachines = $derived(machines.filter((m) => m.source !== 'local'))
@@ -107,8 +107,8 @@
   }
 
   // Each machine's setup (mode, period, length, bookmarks, channels) is kept
-  // in deelook.db as it is edited, and comes back when the machine is shown
-  // again: after deelook restarts, after the HMI page, in another browser.
+  // in sdt-lab.db as it is edited, and comes back when the machine is shown
+  // again: after sdt-lab restarts, after the HMI page, in another browser.
   // A machine without one starts from its last session's setup.
   type Form = typeof form
   const formKey = (id: string) => `sampling.form.${id}`
@@ -160,7 +160,7 @@
       savePick()
     }
   }
-  // machines that have not sampled since deelook started are not listed: idle
+  // machines that have not sampled since sdt-lab started are not listed: idle
   const status = $derived<Status>(statuses.find((s) => s.machine === machineId) ?? { machine: machineId, state: 'idle' })
   const active = $derived(!!status && ['starting', 'waiting', 'running', 'stopping'].includes(status.state))
   const ext = $derived(form.mode === 'extended')
@@ -713,18 +713,18 @@
         <div class="nolib">
           <p><b>FOCAS2 라이브러리가 없어 시계열 수집을 쓸 수 없습니다.</b> HMI 화면은 deemesh로 그대로 됩니다.</p>
           <p>
-            고속 샘플링(<code>cnc_sdt*</code>)은 FANUC의 FOCAS2 라이브러리로 CNC에 직접 연결합니다. FANUC의 파일이라 deelook에 들어 있지
-            않으니, 구해서 넣고 deelook을 다시 시작하세요.
+            고속 샘플링(<code>cnc_sdt*</code>)은 FANUC의 FOCAS2 라이브러리로 CNC에 직접 연결합니다. FANUC의 파일이라 sdt-lab에 들어 있지
+            않으니, 구해서 넣고 sdt-lab을 다시 시작하세요.
           </p>
           <ul>
             {#if library.windows}
-              <li><code>Fwlib64.dll</code>과 <code>fwlibe64.dll</code>을 <code>deelook.exe</code> 옆에 둡니다 (이더넷 연결은 이 둘이면 됨).</li>
+              <li><code>Fwlib64.dll</code>과 <code>fwlibe64.dll</code>을 <code>sdt-lab.exe</code> 옆에 둡니다 (이더넷 연결은 이 둘이면 됨).</li>
             {:else}
-              <li>32비트 <code>libfwlib32.so</code>를 deelook 실행 파일 옆에 둡니다 (32비트 libc·libstdc++ 필요).</li>
+              <li>32비트 <code>libfwlib32.so</code>를 sdt-lab 실행 파일 옆에 둡니다 (32비트 libc·libstdc++ 필요).</li>
             {/if}
-            <li>다른 곳에 있으면 <code>deelook.toml</code>에 <code>fwlib = '…'</code>로 그 파일을 지정합니다.</li>
+            <li>다른 곳에 있으면 <code>sdt-lab.toml</code>에 <code>fwlib = '…'</code>로 그 파일을 지정합니다.</li>
             <li>
-              시험한 판과 해시: <a href="https://github.com/spoonhasi/deelook/blob/main/fwlib/README.md" target="_blank" rel="noreferrer">fwlib/README.md</a>
+              시험한 판과 해시: <a href="https://github.com/spoonhasi/sdt-lab/blob/main/fwlib/README.md" target="_blank" rel="noreferrer">fwlib/README.md</a>
             </li>
           </ul>
           <p class="hint">찾은 곳: {library.path}<br />{library.error}</p>
@@ -739,7 +739,7 @@
               </label>
               {#each libNotes as n (n)}<p class="hint">{n}</p>{/each}
               <p class="hint">
-                deelook이 시험한 FANUC 판(SHA-256이 맞는 파일)만 받습니다. 다른 판은 위처럼 직접 넣고 다시 시작하면 씁니다. 다 올리면
+                sdt-lab이 시험한 FANUC 판(SHA-256이 맞는 파일)만 받습니다. 다른 판은 위처럼 직접 넣고 다시 시작하면 씁니다. 다 올리면
                 다시 시작하지 않아도 바로 불러오고, 파일은 이 PC의 데이터 폴더(<code>fwlib</code>)에만 저장됩니다.
               </p>
             </div>
@@ -749,7 +749,7 @@
       {#if !hub.ok && !hub.off}
         <p class="warn">
           ⚠ deemesh-hub에 연결할 수 없습니다. {hub.syncedAt ? `마지막으로 받은 기계 목록(${time(hub.syncedAt)})과` : ''} 여기서 직접 추가한
-          기계로 수집합니다. 수집은 deelook이 CNC에 직접 연결하므로 허브 없이도 됩니다.
+          기계로 수집합니다. 수집은 sdt-lab이 CNC에 직접 연결하므로 허브 없이도 됩니다.
           <br /><span class="hint">{hub.error}</span>
         </p>
       {/if}
@@ -772,10 +772,10 @@
               목록을 받을 때 같이 빠집니다.</li>
             <li><b>직접 추가</b>: 허브에 없는 FANUC 기계를 기계 옆 "추가"에서 이름·IP·FOCAS2 포트로 넣은 것입니다(번호
               <code>L1</code>, <code>L2</code>…). 추가할 때 연결해서 축 이름을 읽으므로 기계가 켜져 있어야 합니다.</li>
-            <li>둘 다 <b>데이터 폴더의 <code>deelook.db</code></b>에 IP·포트와 함께 저장됩니다. 설정 파일 <code>deelook.toml</code>에는
+            <li>둘 다 <b>데이터 폴더의 <code>sdt-lab.db</code></b>에 IP·포트와 함께 저장됩니다. 설정 파일 <code>sdt-lab.toml</code>에는
               들어가지 않고, 넘겨주는 세션 파일에도 IP·포트는 없습니다.</li>
-            <li>어느 목록이든 수집은 deelook이 CNC에 직접 FOCAS2로 연결해서 합니다. 허브는 기계 목록과 축 이름을 알려 줄 뿐입니다.</li>
-            <li>고른 목록과 목록마다 고른 기계, 기계마다의 수집 설정(방식·주기·길이·책갈피·채널)은 <code>deelook.db</code>에 저장되어, deelook을 다시 시작하거나 다른 페이지에 갔다 와도, 다른 PC의 브라우저에서 열어도 그대로 나옵니다.</li>
+            <li>어느 목록이든 수집은 sdt-lab이 CNC에 직접 FOCAS2로 연결해서 합니다. 허브는 기계 목록과 축 이름을 알려 줄 뿐입니다.</li>
+            <li>고른 목록과 목록마다 고른 기계, 기계마다의 수집 설정(방식·주기·길이·책갈피·채널)은 <code>sdt-lab.db</code>에 저장되어, sdt-lab을 다시 시작하거나 다른 페이지에 갔다 와도, 다른 PC의 브라우저에서 열어도 그대로 나옵니다.</li>
           </ul>
         </HelpButton>
       </div>
@@ -824,7 +824,7 @@
         </div>
         <p class="hint">
           허브에 없는 FANUC 기계를 넣습니다. 추가할 때 그 주소로 연결해서 축 이름을 읽으므로 CNC가 켜져 있어야 합니다. 이름은 화면과
-          세션 파일 이름에 쓰이니 IP를 넣지 마세요. IP·포트는 데이터 폴더의 <code>deelook.db</code>에만 저장되고 화면에는 다시 나오지
+          세션 파일 이름에 쓰이니 IP를 넣지 마세요. IP·포트는 데이터 폴더의 <code>sdt-lab.db</code>에만 저장되고 화면에는 다시 나오지
           않습니다.
         </p>
         {#if manageMsg}{@render err(manageMsg)}{/if}
@@ -843,7 +843,7 @@
             <label><span>새 FOCAS2 포트</span><input type="number" min="1" max="65535" bind:value={editing.port} placeholder="그대로" /></label>
           </div>
           <p class="hint">
-            지금 IP·포트는 보이지 않습니다(deelook은 기계 주소를 브라우저에 내보내지 않음). 바꿀 때만 새로 넣으세요. 주소를 바꾸면 그
+            지금 IP·포트는 보이지 않습니다(sdt-lab은 기계 주소를 브라우저에 내보내지 않음). 바꿀 때만 새로 넣으세요. 주소를 바꾸면 그
             주소로 연결해서 축 이름을 다시 읽습니다. 이름만 바꾸면 연결하지 않습니다.
           </p>
           <div class="actions">
@@ -971,7 +971,7 @@
             <li>T(타이머)·C(카운터)·Z 주소는 쓸 수 없습니다.</li>
           </ul>
           <p>
-            CNC가 찍는 이유: deelook은 네트워크 너머에서 데이터를 묶어서 받아 오므로 신호가 바뀐 정확한 샘플을 알 수 없습니다.
+            CNC가 찍는 이유: sdt-lab은 네트워크 너머에서 데이터를 묶어서 받아 오므로 신호가 바뀐 정확한 샘플을 알 수 없습니다.
             CNC는 그 순간을 1 ms 단위로 같은 시간축에 찍어 줍니다.
           </p>
           <p>
@@ -999,15 +999,15 @@
           <HelpButton title="PMC 채널의 처음 8 ms" label="⚠ PMC 처음 8 ms" warn>
             <p>
               PMC 신호 책갈피 없이 확장 수집을 시작하면, PMC 채널의 <b>처음 8 ms</b>(1 ms면 8점, 0.25 ms면 32점)에
-              <b>앞 수집에서 같은 자리(io)가 받은 값</b>이 남아 옵니다. 앞에서 쓰지 않은 자리는 0입니다. 연구소 31i와 31i-B5에서
-              1 ms·0.25 ms 모두 같았습니다(2026-12-01).
+              <b>앞 수집에서 같은 자리(io)가 받은 값</b>이 남아 옵니다. 앞에서 쓰지 않은 자리는 0입니다. 연구소 FANUC CNC 세 대(31i 시험대,
+              31i-B5 포함)에서 모두 같았습니다(2026-12).
             </p>
             <p>
               <b>PMC 신호 책갈피를 걸면</b> 처음부터 바른 값이 옵니다. 바뀌지 않는 신호를 걸어도 되고, 그러면 책갈피는 남지
               않습니다.
             </p>
             <p>
-              deelook은 받은 값을 그대로 저장합니다(FANUC이 주는 그대로 보여 주려고). 세션 보기의 PMC 차트에는 그 8 ms가
+              sdt-lab은 받은 값을 그대로 저장합니다(FANUC이 주는 그대로 보여 주려고). 세션 보기의 PMC 차트에는 그 8 ms가
               옅게 칠해져 나옵니다.
             </p>
           </HelpButton>
@@ -1083,7 +1083,7 @@
             <li>데이터 종류는 서보 0~46번, 주축 0~21번입니다. 31i 벤치·NC Guide는 모든 종류를 받았고, 그 기계에 없는 장치의
               종류는 거부되지 않고 0으로 옵니다. 되는지는 값이 의미 있게 나오는지로 봅니다.</li>
             <li>확장 방식에서는 PMC 비트(16개까지 한 채널, 하나만), PMC 바이트·워드, CNC 정보(O·N 번호) 채널도 됩니다. PMC 비트
-              채널은 deelook이 CNC에 맨 마지막 채널로 보냅니다(앞에 두면 뒤 채널 데이터가 밀려 섞임).</li>
+              채널은 sdt-lab이 CNC에 맨 마지막 채널로 보냅니다(앞에 두면 뒤 채널 데이터가 밀려 섞임).</li>
             <li>CNC 정보(O·N 번호)는 4 ms마다 갱신되고, 수집을 시작하면 다음 블록이 시작될 때까지 0입니다.</li>
           </ul>
         </HelpButton>
@@ -1247,7 +1247,7 @@
         수집 한 건 = 파일 하나 (넘겨줄 때는 "DB"로 받은 그 파일만) · 세션 파일 {storage.sessions}개 {size(storage.used)}
         {#if storage.total}· 남은 공간 {size(storage.free)} / {size(storage.total)}{/if}
         {#if storage.minFree}· {size(storage.minFree)}보다 적으면 수집을 멈춥니다{/if}
-        {#if lowDisk}<br />⚠ 남은 공간이 기준보다 적어 새 수집을 시작할 수 없습니다. 지난 세션을 지우거나 deelook.toml의 minfree를 바꾸세요.{/if}
+        {#if lowDisk}<br />⚠ 남은 공간이 기준보다 적어 새 수집을 시작할 수 없습니다. 지난 세션을 지우거나 sdt-lab.toml의 minfree를 바꾸세요.{/if}
       </p>
     {/if}
     <SessionList {machineId} version={listVersion} viewingId={viewing?.id ?? null} onview={(s) => (viewing = s)}

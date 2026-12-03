@@ -1,22 +1,27 @@
 /bin/
-# Linux packages made by package-deb.sh
+# release archives made by release.sh
 /dist/
 web/node_modules/
 web/dist/*
 !web/dist/.gitkeep
-deelook-data/
+sdt-lab-data/
 # FANUC FOCAS2 libraries: not part of the repository (see fwlib/README.md)
 /fwlib/**/*.dll
 /fwlib/**/*.so
 /fwlib/**/*.so.*
 # NC Guide screen captures used to match the HMI: kept locally, not published
 /docs/reference/
-# deelook state and settings next to an executable run from here: CNC and hub addresses
+# sdt-lab state and settings next to an executable run from here: CNC and hub addresses
+/sdt-lab.toml
+# the same under the program's earlier name (deelook), still on other PCs
+deelook-data/
+/deelook.toml
 machines.json
 machines.json.tmp
 deelook-machines.json
-/deelook.toml
 # a "go build ." in the repository root
+/sdt-lab
+/sdt-lab.exe
 /deelook
 /deelook.exe
 # Windows resources made by build.sh

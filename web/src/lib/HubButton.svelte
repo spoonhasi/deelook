@@ -1,8 +1,8 @@
 <script lang="ts">
   // The deemesh-hub address at the top right of the app's pages: where the
   // HMI screens read their values (sampling works without it). Changing it
-  // applies at once and is written into deelook.toml; no address runs
-  // deelook without deemesh.
+  // applies at once and is written into sdt-lab.toml; no address runs
+  // sdt-lab without deemesh.
   import { onMount } from 'svelte'
   import Modal from './Modal.svelte'
 
@@ -19,7 +19,7 @@
       const r = await fetch('/api/hub')
       if (r.ok) info = await r.json()
     } catch {
-      // deelook restarting: keep what was shown
+      // sdt-lab restarting: keep what was shown
     }
   }
   onMount(() => {
@@ -89,7 +89,7 @@
   </label>
   <p class="hint">
     HMI 화면은 값을 전부 deemesh-hub에서 받으므로 허브가 있어야 합니다. 시계열 수집은 허브 없이도 됩니다(기계를 IP로 직접
-    추가). 바꾸면 바로 적용되고 <code>deelook.toml</code>의 <code>hub</code>도 바뀝니다. 주소를 지우면 deemesh 없이 씁니다.
+    추가). 바꾸면 바로 적용되고 <code>sdt-lab.toml</code>의 <code>hub</code>도 바뀝니다. 주소를 지우면 deemesh 없이 씁니다.
   </p>
   {#if msg}<p class="msg">{msg}</p>{/if}
   <div class="actions">

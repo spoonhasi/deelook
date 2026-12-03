@@ -1,5 +1,5 @@
-// Package focas calls the few FANUC FOCAS2 functions deelook uses itself:
-// servo/spindle data sampling (cnc_sdt*). Everything else deelook shows
+// Package focas calls the few FANUC FOCAS2 functions sdt-lab uses itself:
+// servo/spindle data sampling (cnc_sdt*). Everything else sdt-lab shows
 // comes through deemesh-hub.
 //
 // The library is loaded at run time, without cgo: the 64-bit Fwlib64.dll on
@@ -125,8 +125,8 @@ type Channel2 struct {
 
 // Axis numbers of the cnc_sdtsetchnl2 channels that are not servo/spindle.
 const (
-	AxisPmcWord = -125 // 30i-B or later
-	AxisPmcByte = -126 // 30i-B or later
+	AxisPmcWord = -125 // 30i-B or later with newer software (the 31i bench, a 30i-B, answers EW_VERSION)
+	AxisPmcByte = -126 // likewise
 	AxisPmcBit  = -127
 	AxisCncInfo = 100 // + path 1..15
 )
@@ -156,10 +156,10 @@ type odberr struct {
 	errDtno int16
 }
 
-// functions every deelook needs; extended are the cnc_sdt*2 calls (PMC
+// functions every sdt-lab needs; extended are the cnc_sdt*2 calls (PMC
 // signals, CNC information, triggers) that not every build has: the J555
 // 32-bit Linux library lacks them. naming reads axis and spindle names, for
-// machines deelook knows without deemesh.
+// machines sdt-lab knows without deemesh.
 var (
 	functions = []string{
 		"cnc_allclibhndl3", "cnc_freelibhndl", "cnc_getdtailerr",
@@ -384,7 +384,7 @@ func (h *Handle) End2() error {
 
 // wordsPerPoint is how many words a channel's buffer holds for each unit of
 // the datanum a read passes to cnc_sdtreadsmpl(2). datanum is not a number
-// of words. Measured on a 31i with Fwlib64 7.3 (2026-12-01; the same on two
+// of words. Measured on the 31i bench with Fwlib64 7.3 (2026-12-01; the same on two
 // more FANUC machines): a read gives every channel at most datanum/2 1 ms
 // points, and a 0.25 ms channel gives 4 words a point, so up to 2*datanum
 // words at 0.25 ms and datanum/2 at 1 ms. A buffer of datanum words is
@@ -428,8 +428,9 @@ func (r *Reader) Read() (stat int16, err error) {
 }
 
 // Read2 is Read for a cnc_sdtstartsmpl2 sampling (cnc_sdtreadsmpl2). trg
-// holds the trigger bits that came true, the last point read being the
-// moment; TrgEnded once all points were taken.
+// holds the trigger bits that came true; such a read stops just before the
+// moment, so its last point is still the old state and the next read's
+// first point the first at the new one. TrgEnded once all points were taken.
 func (r *Reader) Read2() (trg uint16, err error) {
 	rc := r.h.lib.call("cnc_sdtreadsmpl2", uintptr(r.h.h), uintptr(unsafe.Pointer(&trg)),
 		uintptr(r.datanum), uintptr(unsafe.Pointer(&r.desc[0])))

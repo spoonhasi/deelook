@@ -63,7 +63,7 @@ func (m *Manager) handleZip(w http.ResponseWriter, r *http.Request) {
 		}
 		paths = append(paths, path)
 	}
-	name := fmt.Sprintf("deelook-sessions-%s.zip", time.Now().Format("20060102-150405"))
+	name := fmt.Sprintf("sdt-lab-sessions-%s.zip", time.Now().Format("20060102-150405"))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	zw := zip.NewWriter(w)

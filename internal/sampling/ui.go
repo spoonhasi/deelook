@@ -7,11 +7,11 @@ import (
 	"time"
 )
 
-// The sampling page keeps what it was set to in deelook.db: the machine
+// The sampling page keeps what it was set to in sdt-lab.db: the machine
 // list and machine picked, and per machine the whole setup (mode, period,
 // length, bookmarks, channels). So the page comes back as it was after
-// deelook restarts, after going to another page, and in another browser.
-// deelook does not read these values; it stores them for the page.
+// sdt-lab restarts, after going to another page, and in another browser.
+// sdt-lab does not read these values; it stores them for the page.
 
 // uiKey is what a page may store under: short names of letters, digits
 // and . _ -, such as sampling.form.L1.

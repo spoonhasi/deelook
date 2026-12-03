@@ -3,7 +3,7 @@ package sampling
 import (
 	"testing"
 
-	"deelook/internal/focas"
+	"sdt-lab/internal/focas"
 )
 
 // An extended sampling with a number of points asks the CNC for endPad

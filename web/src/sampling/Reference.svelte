@@ -24,7 +24,7 @@
     { id: 'rules', label: '설정 규칙' },
     { id: 'errors', label: '오류 코드' },
     { id: 'cncs', label: '지원 기종' },
-    { id: 'measured', label: 'deelook 실측' },
+    { id: 'measured', label: 'sdt-lab 실측' },
   ] as const
   type Tab = (typeof TABS)[number]['id']
 
@@ -92,7 +92,7 @@
       </div>
       <p class="hint">
         "시프트"는 값을 16비트에 맞추려고 레퍼런스가 예로 든 오른쪽 시프트이고, 데이터를 고르면 그 값이 들어갑니다. 값은 CNC가 주는 그대로이므로
-        단위 열의 비율로 환산합니다 (시프트 n이면 값 × 2ⁿ). 서보 소프트웨어 버전이나 옵션에 따라 없는 종류는 설정할 때 EW_DATA(20)이 납니다.
+        단위 열의 비율로 환산합니다 (시프트 n이면 값 × 2ⁿ). 서보 소프트웨어 버전이나 옵션에 따라 없는 종류는 설정할 때 EW_DATA(detail 20)이 난다고 레퍼런스에 있지만, 31i 벤치와 NC Guide는 거부하지 않고 0을 줬습니다.
       </p>
     {:else if tab === 'pmc'}
       <div class="cols2">
@@ -100,7 +100,7 @@
           <h3>채널 (cnc_sdtsetchnl2)</h3>
           <ul>
             <li><b>비트</b> (axis -127): 한 채널에만, 신호 최대 16개 (바이트·워드 채널이 함께 있으면 8개). 값의 비트 i가 i번째 신호.</li>
-            <li><b>바이트</b> (axis -126), <b>워드</b> (axis -125): 30i-B 이후. 채널마다 신호 1개, io[1]~io[15]는 0.</li>
+            <li><b>바이트</b> (axis -126), <b>워드</b> (axis -125): 30i-B 이후의 새 소프트웨어 (31i 벤치는 EW_VERSION, NC Guide 0i-F는 됨). 채널마다 신호 1개, io[1]~io[15]는 0.</li>
             <li>type과 시프트는 무시됩니다. 주소는 PMC_DATA {'{'}unittype, adr, bit, no{'}'}로 줍니다 (바이트·워드는 bit 0).</li>
             <li>unittype이 0인 칸부터 뒤는 무시됩니다.</li>
           </ul>
@@ -108,7 +108,7 @@
           <ul>
             <li>condition 비트: SEQ = 블록 N 실행, P_UP = 신호 0→1 (상승), P_DW = 신호 1→0 (하강). 변화 전부를 보려면 P_UP과 P_DW 둘 다.</li>
             <li>TRG_DATA {'{'}seq_no, pmc_trg{'}'}: 블록 번호와 PMC 비트 하나. 블록 번호는 path로 정한 계통에서 봅니다.</li>
-            <li>트리거는 샘플링을 시작·종료하지 않고 그 순간에 표시만 남깁니다(그래서 deelook 화면에서는 책갈피라고 부릅니다). cnc_sdtreadsmpl2의 trg에 표시되고, 그 읽기의 마지막 점이 그 순간입니다.</li>
+            <li>트리거는 샘플링을 시작·종료하지 않고 그 순간에 표시만 남깁니다(그래서 sdt-lab 화면에서는 책갈피라고 부릅니다). cnc_sdtreadsmpl2의 trg에 표시되고, 그 읽기는 그 순간 바로 앞에서 끝나 다음 읽기의 첫 점이 바뀐 뒤의 첫 점입니다 (31i 벤치 실측). sdt-lab은 책갈피를 그 점에 둡니다.</li>
             <li>T(타이머)·C(카운터) 주소는 책갈피(트리거) 신호로 쓸 수 없습니다 (Z도 목록에 없음).</li>
           </ul>
         </div>
@@ -135,24 +135,24 @@
         <div>
           <h3>채널</h3>
           <ul>
-            <li>최대 8채널. 서보는 DSP(2축)당 4채널, 주축은 앰프 하나당 2채널까지 (넘으면 EW_DATA(4)).</li>
+            <li>최대 8채널. 서보는 DSP(2축)당 4채널, 주축은 앰프 하나당 2채널까지 (넘으면 EW_DATA, detail 4).</li>
             <li>축 번호: 서보 1~32, 주축 -1~-8, PMC -125/-126/-127, CNC 정보 101~115.</li>
             <li>위치 피드백 누적값(서보 0번, 주축 0번)은 CNC 전원을 켤 때 0에서 시작합니다.</li>
             <li>Servo Guide·Servo Guide Mate와 동시에 쓸 수 없습니다 (EW_REJECT).</li>
           </ul>
           <h3>주기와 시프트 (channel.shift)</h3>
           <ul>
-            <li>윗바이트 = 주기: 0 = 1 ms, 2 = 0.25 ms (서보만). 주축은 항상 1 ms. 채널끼리 주기가 맞지 않으면 EW_DATA(24).</li>
+            <li>윗바이트 = 주기: 0 = 1 ms, 2 = 0.25 ms (서보만). 주축은 항상 1 ms. 채널끼리 주기가 맞지 않으면 EW_DATA, detail 24.</li>
             <li>아랫바이트 = 오른쪽 시프트 0~15: 값을 2ⁿ으로 나눠 16비트에 맞춥니다. 0이면 1 검출 단위(또는 1회전), 1이면 2, 2면 4,
               7이면 128, 15면 32,768 검출 단위가 1이 됩니다. PMC·CNC 정보 채널에는 무시.</li>
             <li>예: 속도 지령(VCMD)은 시프트 0이면 3750 min⁻¹ = 16,777,216이라 16비트를 넘습니다. 시프트 9면 32,768 = 3750 min⁻¹.</li>
-            <li>deelook: 0.25 ms 서보와 주축을 함께 모을 때는 "종료할 때까지"만 허용합니다.</li>
+            <li>sdt-lab: 0.25 ms 서보와 주축을 함께 모을 때는 "종료할 때까지"만 허용합니다.</li>
           </ul>
         </div>
         <div>
           <h3>점 수 (datanum)</h3>
           <ul>
-            <li>8 이상, 또는 -1 = 제한 없음 (cnc_sdtsetchnl, cnc_sdtsetchnl2 모두). deelook의 "종료할 때까지"가 -1입니다.</li>
+            <li>8 이상, 또는 -1 = 제한 없음. -1은 cnc_sdtsetchnl 레퍼런스에만 있지만 cnc_sdtsetchnl2에서도 됩니다 (실측). sdt-lab의 "종료할 때까지"가 -1입니다.</li>
             <li>채널마다 그 주기로 모은 샘플 수입니다. 0.25 ms로 2000점이면 0.5초에 끝납니다 (실측).</li>
             <li>수집하는 동안 계속 읽으면 제한이 없습니다. 다 모은 뒤 한꺼번에 읽는다면 채널 수에 따라 최대:</li>
           </ul>
@@ -164,8 +164,8 @@
           <ul>
             <li>cnc_sdtstartsmpl(path 1~10, seq_no): 0이면 즉시, N이면 그 시퀀스 번호 블록이 실행될 때 시작.</li>
             <li>cnc_sdtreadsmpl의 stat: -1 시작 대기, 1 수집 중 (데이터 더 있음), 0 끝 → cnc_sdtendsmpl.</li>
-            <li>cnc_sdtreadsmpl(2)의 datanum은 워드 수가 아닙니다 (8워드 단위로 읽으니 8의 배수로). 0.25 ms 채널은 한 번에 2×datanum워드까지 오므로 버퍼는 채널마다 그 이상으로 잡습니다 (deelook은 datanum×4워드, 2배 여유). CNC 안의 버퍼가 차면 EW_BUFFER.</li>
-            <li>cnc_sdtcancelsmpl: 시작 전·수집 중 언제든 취소. 읽기 오류 뒤에는 cnc_sdtendsmpl(2). 같은 프로세스의 다른 핸들이 부르면 그 핸들의 기본 샘플링도 취소합니다 (다른 프로세스에서는 EW_REJECT, 31i 실측).</li>
+            <li>cnc_sdtreadsmpl(2)의 datanum은 워드 수가 아닙니다 (8워드 단위로 읽으니 8의 배수로). 0.25 ms 채널은 한 번에 2×datanum워드까지 오므로 버퍼는 채널마다 그 이상으로 잡습니다 (sdt-lab은 datanum×4워드, 2배 여유). CNC 안의 버퍼가 차면 EW_BUFFER.</li>
+            <li>cnc_sdtcancelsmpl: 시작 전·수집 중 언제든 취소. 읽기 오류 뒤에는 기본이면 cnc_sdtcancelsmpl, 확장이면 반드시 cnc_sdtendsmpl2. 같은 프로세스의 다른 핸들이 부르면 그 핸들의 기본 샘플링도 취소합니다 (다른 프로세스에서는 EW_REJECT, 31i 실측).</li>
             <li>cnc_sdtstartsmpl2는 바로 시작하므로 곧바로 cnc_sdtreadsmpl2로 읽기 시작합니다. trg의 STSM = 다 모음.</li>
             <li>cnc_sdtread1shot: cnc_sdtsetchnl로 설정한 채널(최대 8)의 지금 값.</li>
             <li>채널 수를 바꾸려면 먼저 cnc_sdtclrchnl. 다른 연결이 남긴 설정 위에 수가 다른 채널을 설정하면 설정·시작은 되지만 읽기가 멈추거나 프로세스가 죽습니다 (31i 실측).</li>
@@ -173,7 +173,7 @@
         </div>
       </div>
     {:else if tab === 'errors'}
-      <p class="hint">EW_DATA·EW_REJECT의 숫자는 cnc_getdtailerr가 주는 상세 번호(detail)입니다. deelook의 오류 메시지에는 이 설명이 함께 붙습니다.</p>
+      <p class="hint">EW_DATA·EW_REJECT의 숫자는 cnc_getdtailerr가 주는 상세 번호(detail)입니다. sdt-lab의 오류 메시지에는 이 설명이 함께 붙습니다.</p>
       <div class="scroll">
         <table>
           <thead><tr><th>코드</th><th>detail</th><th>함수</th><th>뜻</th></tr></thead>
@@ -196,24 +196,25 @@
       <ul>
         <li>0i-A/B/C, 15/15i, 16/18/21, 16i/18i/21i, Power Mate i, 펀치·레이저·와이어 계열은 쓸 수 없습니다.</li>
         <li>Ethernet·HSSB 모두 됩니다. 0i-D/F·30i·PMi-A의 내장 이더넷은 별도 옵션이 필요 없습니다.</li>
-        <li>FOCAS2 라이브러리: Windows Fwlib64에는 두 계열 다, 리눅스 32비트(J555) 라이브러리에는 기본 계열만 있습니다.</li>
+        <li>FOCAS2 라이브러리: Windows Fwlib64에는 두 계열 다, 리눅스 32비트 라이브러리(FOCAS2 Library, FANUC 품번 A08B-9010-J555)에는 기본 계열만 있습니다.</li>
       </ul>
     {:else}
+      <p class="hint">함정마다 할 일을 정리한 표, 호출 순서, 다른 언어로 옮길 때의 주의는 저장소의
+        <a href="https://github.com/spoonhasi/sdt-lab/blob/main/docs/cnc-sdt.md" target="_blank" rel="noreferrer">docs/cnc-sdt.md</a>에 있습니다.</p>
       <ul class="measured">
         <li><b>PMC 비트 채널은 맨 마지막이어야 합니다.</b> 앞에 두면 뒤 채널 데이터가 8워드마다 2워드씩 밀리고, 그 값이 trg로 새어 나와
-          꾸준히 1인 신호가 SEQ로 읽힙니다 (30i-B·NC Guide, Fwlib64 6.9·7.3). deelook은 자동으로 마지막에 보냅니다.</li>
+          꾸준히 1인 신호가 SEQ로 읽힙니다 (31i 벤치·NC Guide, Fwlib64 6.9·7.3). sdt-lab은 자동으로 마지막에 보냅니다.</li>
         <li>trg 비트 위치: SEQ 0x0001, P_UP 0x0002, P_DW 0x0004, STSM 0x8000. 끝난 뒤의 읽기는 0x8080.</li>
         <li>시작할 때 이미 1인 신호에는 P_UP이 찍히지 않습니다. 늘 1인 신호로 31i 벤치·NC Guide에서 각 10번 해 봐도 0번이었고, 0.5초마다 바뀌는 R9091.6은 모든 변화가 찍혔습니다. 점 수를 정한 수집 끝의 PMC 0점들도 P_DW로 찍히지 않습니다.</li>
         <li>블록 N 책갈피(트리거)는 N 번호 채널이 바뀌기 몇 ms 전에 찍힙니다 (N 번호는 4 ms마다 갱신).</li>
         <li>NC Guide 0i-F는 서보 0~46번·주축 0~21번 모든 종류를 받고 값은 모두 0입니다. 31i 벤치(30i-B)도 모든 종류를 받았고(현재값·수집 모두), 그 기계에 없는 장치의 종류는 거부되지 않고 0으로 옵니다. 되는지는 값이 의미 있게 나오는지로 봐야 합니다.</li>
-        <li>점 수를 정한 확장 수집이 끝나면 PMC·CNC 정보 채널의 마지막 몇 점(4~8점)이 0으로 옵니다(1 ms에서는 서보 채널도 4점, 0.25 ms에서는 0~2점). deelook은 CNC에 16점 더 요청하고 끝의 16점을 버려서, 저장되는 데이터에는 이 0이 없습니다(datanum = 정한 점 수 + 16).</li>
-        <li>CNC 정보 채널(O·N 번호)은 수집을 시작한 뒤 <b>다음 블록이 시작될 때까지 0</b>으로 옵니다. 그 전부터 실행 중이던 블록의 번호는 나오지 않습니다. 1초짜리 블록이면 0~1초, 블록이 길면(긴 절삭, 휴지) 그만큼 깁니다. 프로그램이 돌지 않으면 계속 0입니다. PMC 채널은 그렇지 않습니다.</li>
-        <li>cnc_sdtreadsmpl2 오류 뒤 cnc_sdtendsmpl2를 안 부르면 CNC 샘플러가 멈춰 NC Guide가 새 연결까지 거부했습니다. NC Guide는 다른 연결의 cnc_sdtendsmpl2로 닫히지만, <b>실기 31i는 확장 수집 중에 프로세스가 죽으면 CNC 전원을 껐다 켜야 풀립니다</b> (다른 연결의 cancel·end2는 EW_REJECT, 시작은 EW_SOCKET, 비상정지·RESET으로도 안 됨). 기본 수집은 31i도 스스로 닫습니다.</li>
-        <li><b>다른 연결이 샘플링 중일 때</b> (31i, A 기본 샘플링): B의 cnc_sdtclrchnl은 EW_REJECT인데도 A의 데이터를 끊습니다 (B가 다른 프로세스여도). B의 cnc_sdtcancelsmpl은 다른 프로세스면 EW_REJECT이고 A는 그대로지만, 같은 프로세스의 다른 핸들이면 EW_OK로 A를 취소합니다. cnc_sdtsetchnl(2)·cnc_sdtendsmpl2는 EW_REJECT이고 A는 그대로입니다. 그래서 deelook은 정리 없이 채널 설정부터 불러, 거절되면 다른 연결이 샘플링 중으로 보고 아무것도 건드리지 않습니다. 다른 프로그램과 함께 쓴 시험에서는 기본·확장 모두 수집 중인 쪽이 끊기지 않았고, 거의 동시에 시작하면 한쪽만 시작했습니다(상대가 설정 중이면 EW_BUSY).</li>
-        <li>PMC 트리거(책갈피) 없이 확장 수집을 시작하면 PMC 채널의 처음 8 ms에 앞 수집의 값이 남아 옵니다 (1 ms면 8점, 0.25 ms면 32점). PMC 트리거를 걸면(바뀌지 않는 신호여도) 처음부터 바른 값입니다 (31i·31i-B5 실측). deelook은 받은 그대로 저장하고, 세션 보기 차트에 그 구간을 옅게 칠합니다.</li>
-        <li><b>cnc_sdtreadsmpl(2)의 datanum은 워드 수가 아닙니다.</b> 한 번 읽기에 채널마다 datanum/2개의 1 ms 점까지 와서, 1 ms 채널은 datanum/2워드, 0.25 ms 채널은 2×datanum워드까지 옵니다. 버퍼를 datanum워드로 잡으면 0.25 ms 채널이 버퍼 밖을 덮어씁니다. deelook은 datanum×4워드를 잡습니다(2배 여유). 연구소 FANUC 기계 셋에서 같았습니다 (Fwlib64 7.3).</li>
-        <li>한 번 읽기에 오는 양은 모든 채널 합쳐 약 570~690워드(1.1~1.4 KB). 인터넷 너머 31i 벤치: 1 ms 3채널은 따라가고,
-          0.25 ms 서보 2 + 주축 1은 초당 약 3000~3600점으로 4000에 못 미칩니다.</li>
+        <li>점 수를 정한 확장 수집이 끝나면 PMC·CNC 정보 채널의 마지막 몇 점(4~8점)이 0으로 옵니다(1 ms에서는 서보 채널도 4점, 0.25 ms에서는 0~2점). sdt-lab은 CNC에 16점 더 요청하고 끝의 16점을 버려서, 저장되는 데이터에는 이 0이 없습니다(datanum = 정한 점 수 + 16).</li>
+        <li>CNC 정보 채널(O·N 번호)은 수집을 시작한 뒤 <b>다음 블록이 시작될 때까지 0</b>으로 옵니다. 그 전부터 실행 중이던 블록의 번호는 나오지 않습니다. 1초짜리 블록이면 0~1초, 블록이 길면(긴 절삭, 휴지) 그만큼 깁니다. 프로그램이 돌지 않으면 계속 0입니다. PMC 채널은 처음부터 값이 오지만, PMC 트리거가 없으면 처음 8 ms는 앞 수집의 값입니다.</li>
+        <li>cnc_sdtreadsmpl2 오류 뒤 cnc_sdtendsmpl2를 안 부르면 CNC 샘플러가 멈춰 NC Guide가 새 연결까지 거부했습니다. NC Guide는 다른 연결의 cnc_sdtendsmpl2로 닫히지만, <b>실기(31i 벤치)는 확장 수집 중에 프로세스가 죽으면 CNC 전원을 껐다 켜야 풀립니다</b> (다른 연결의 cancel·end2는 EW_REJECT, 시작은 EW_SOCKET, 비상정지·RESET으로도 안 됨). 기본 수집은 31i도 스스로 닫습니다.</li>
+        <li><b>다른 연결이 샘플링 중일 때</b> (31i 벤치, A 기본 샘플링): B의 cnc_sdtclrchnl은 EW_REJECT인데도 A의 데이터를 끊습니다 (B가 다른 프로세스여도). B의 cnc_sdtcancelsmpl은 다른 프로세스면 EW_REJECT이고 A는 그대로지만, 같은 프로세스의 다른 핸들이면 EW_OK로 A를 취소합니다. cnc_sdtsetchnl(2)·cnc_sdtendsmpl2는 EW_REJECT이고 A는 그대로입니다. 그래서 sdt-lab은 다른 연결을 끊을 수 있는 정리(cnc_sdtcancelsmpl·cnc_sdtclrchnl) 없이 채널 설정부터 불러, 거절되면 다른 연결이 샘플링 중으로 보고 아무것도 건드리지 않습니다. 다른 프로그램과 함께 쓴 시험에서는 기본·확장 모두 수집 중인 쪽이 끊기지 않았고, 거의 동시에 시작하면 한쪽만 시작했습니다(상대가 설정 중이면 EW_BUSY).</li>
+        <li>PMC 트리거(책갈피) 없이 확장 수집을 시작하면 PMC 채널의 처음 8 ms에 앞 수집의 값이 남아 옵니다 (1 ms면 8점, 0.25 ms면 32점). PMC 트리거를 걸면(바뀌지 않는 신호여도) 처음부터 바른 값입니다 (연구소 FANUC CNC 세 대 실측). sdt-lab은 받은 그대로 저장하고, 세션 보기 차트에 그 구간을 옅게 칠합니다.</li>
+        <li><b>cnc_sdtreadsmpl(2)의 datanum은 워드 수가 아닙니다.</b> 한 번 읽기에 채널마다 datanum/2개의 1 ms 점까지 와서, 1 ms 채널은 datanum/2워드, 0.25 ms 채널은 2×datanum워드까지 옵니다. 버퍼를 datanum워드로 잡으면 0.25 ms 채널이 버퍼 밖을 덮어씁니다. sdt-lab은 datanum×4워드를 잡습니다(2배 여유). 연구소 FANUC 기계 셋에서 같았습니다 (Fwlib64 7.3).</li>
+        <li>한 번 읽기에 오는 양은 모든 채널 합쳐 약 570~690워드(1.1~1.4 KB). 31i 벤치(연구소 내부망)에서는 0.25 ms 서보 2 + 주축 1을 초당 약 4000점으로 따라갔습니다. 네트워크가 느리거나 채널이 많으면 늦어질 수 있고, 그러면 화면에 경고가 뜹니다.</li>
         <li>31i 벤치는 PMC 바이트·워드에 EW_VERSION을 줍니다. NC Guide는 서보 값이 0이고 초당 약 1300점(시뮬레이터 시간)입니다.</li>
       </ul>
     {/if}

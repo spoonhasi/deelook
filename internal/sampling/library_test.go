@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"deelook/internal/focas"
-	"deelook/internal/hub"
+	"sdt-lab/internal/focas"
+	"sdt-lab/internal/hub"
 )
 
-// The page may upload only the FANUC files deelook knows, for its own
+// The page may upload only the FANUC files sdt-lab knows, for its own
 // platform, and only while no library is loaded.
 func TestLibraryUpload(t *testing.T) {
 	dataDir := t.TempDir()
@@ -73,7 +73,7 @@ func TestLibraryUpload(t *testing.T) {
 		if missing, _ := out["missing"].([]any); len(missing) != 1 || missing[0] != need[1] {
 			t.Errorf("missing %v, want [%s]", out["missing"], need[1])
 		}
-	} else if out["error"] == nil { // complete: deelook tried to load it (a stand-in does not load)
+	} else if out["error"] == nil { // complete: sdt-lab tried to load it (a stand-in does not load)
 		t.Errorf("a stand-in library loaded: %v", out)
 	}
 	if lib := out["library"].(map[string]any); lib["available"] != false || lib["uploadable"] != true {

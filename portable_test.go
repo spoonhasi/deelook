@@ -68,8 +68,8 @@ open = false
 	}
 }
 
-// TestSettingsTemplate checks that the deelook.toml written on first start
-// holds the values deelook uses without it: every option, at its default.
+// TestSettingsTemplate checks that the sdt-lab.toml written on first start
+// holds the values sdt-lab uses without it: every option, at its default.
 func TestSettingsTemplate(t *testing.T) {
 	fs := flag.NewFlagSet("test", flag.ContinueOnError)
 	o := defineFlags(fs)
@@ -90,14 +90,14 @@ func TestSettingsTemplate(t *testing.T) {
 		f := fs.Lookup(name)
 		switch {
 		case strings.HasPrefix(f.Usage, deprecated): // kept for old files only
-		case name == "open": // "auto": left at its default, which depends on how deelook started
+		case name == "open": // "auto": left at its default, which depends on how sdt-lab started
 			if set[name] {
 				t.Errorf("open set to %s, want auto", f.Value)
 			}
 		case !set[name]:
 			t.Errorf("the template does not write %s", name)
 		case name == "data": // relative to the file's folder = next to the executable, as main defaults it
-			if want := filepath.Join(dir, "deelook-data"); *o.data != want {
+			if want := filepath.Join(dir, "sdt-lab-data"); *o.data != want {
 				t.Errorf("data %q, want %q", *o.data, want)
 			}
 		case f.Value.String() != def:
@@ -118,19 +118,45 @@ func TestSettingsTemplate(t *testing.T) {
 	}
 }
 
-// A deelook.toml.default next to the executable (the Linux package's) is
-// written in place of the template.
-func TestSettingsDefault(t *testing.T) {
-	exeDir := t.TempDir()
-	if string(settingsDefault(exeDir)) != string(settingsTemplate) {
-		t.Error("none there: not the template")
+// What deelook (the earlier name) left takes the new names, a database with
+// its write-ahead log; a file already under the new name stays.
+func TestRenameOld(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	const pkg = "data = \"/var/lib/deelook\"\n"
-	if err := os.WriteFile(filepath.Join(exeDir, settingsDefaultName), []byte(pkg), 0o644); err != nil {
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return "missing"
+		}
+		return string(b)
+	}
+	write("deelook.db", "index")
+	write("deelook.db-wal", "wal")
+	renameOld(dir, "deelook.db")
+	if read("sdt-lab.db") != "index" || read("sdt-lab.db-wal") != "wal" || read("deelook.db") != "missing" {
+		t.Errorf("database: sdt-lab.db %q, sdt-lab.db-wal %q, deelook.db %q",
+			read("sdt-lab.db"), read("sdt-lab.db-wal"), read("deelook.db"))
+	}
+
+	write("deelook.toml", "old")
+	write(settingsName, "new")
+	renameOld(dir, "deelook.toml")
+	if read(settingsName) != "new" || read("deelook.toml") != "old" {
+		t.Errorf("over a file in use: %s %q, deelook.toml %q", settingsName, read(settingsName), read("deelook.toml"))
+	}
+
+	if err := os.Mkdir(filepath.Join(dir, "deelook-data"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if b := settingsDefault(exeDir); string(b) != pkg {
-		t.Errorf("got %q", b)
+	write("deelook-data/sdt-lab.db", "kept")
+	renameOld(dir, "deelook-data")
+	if read(defaultDataName+"/sdt-lab.db") != "kept" {
+		t.Errorf("data folder not renamed")
 	}
 }
 
@@ -139,10 +165,10 @@ const BOM = "\xef\xbb\xbf"
 
 func TestPageURL(t *testing.T) {
 	for addr, want := range map[string]string{
-		"[::]:8090":         "http://localhost:8090/",
-		"0.0.0.0:8090":      "http://localhost:8090/",
-		"127.0.0.1:9000":    "http://127.0.0.1:9000/",
-		"192.168.0.10:8090": "http://192.168.0.10:8090/",
+		"[::]:8181":          "http://localhost:8181/",
+		"0.0.0.0:8181":       "http://localhost:8181/",
+		"127.0.0.1:9000":     "http://127.0.0.1:9000/",
+		"198.51.100.10:8181": "http://198.51.100.10:8181/",
 	} {
 		a, _ := net.ResolveTCPAddr("tcp", addr)
 		if got := pageURL(a); got != want {

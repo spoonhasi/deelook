@@ -9,8 +9,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"deelook/internal/hub"
-	"deelook/internal/sampling"
+	"sdt-lab/internal/hub"
+	"sdt-lab/internal/sampling"
 )
 
 func TestHelp(t *testing.T) {

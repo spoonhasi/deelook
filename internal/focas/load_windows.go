@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// FindLibrary is the FOCAS2 library deelook uses from dir when -fwlib is not
+// FindLibrary is the FOCAS2 library sdt-lab uses from dir when -fwlib is not
 // given: Fwlib64.dll (Fwlib32.dll in a 32-bit build).
 func FindLibrary(dir string) string {
 	if unsafe.Sizeof(uintptr(0)) == 4 {

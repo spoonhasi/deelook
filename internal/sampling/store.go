@@ -24,15 +24,15 @@ import (
 // Store keeps the sampling sessions: each in its own SQLite file in the
 // sessions folder, named <start>_<machine>_s<id>.db (a table with the
 // session, one with the samples and one with the trigger marks), and a
-// list of them in deelook.db beside that folder.
+// list of them in sdt-lab.db beside that folder.
 //
 // The session files are the record. A finished one is complete on its own
 // (no write-ahead log next to it), so it can be copied or downloaded and
 // handed to whoever needs the data; deleting a session is deleting its
-// file; no file holds machine addresses. deelook.db is deelook's own: the
+// file; no file holds machine addresses. sdt-lab.db is sdt-lab's own: the
 // session list (a copy of each file's session row, kept in step with the
 // folder, so files deleted or put there by hand show up and a lost
-// deelook.db is rebuilt from the files), the highest session number given
+// sdt-lab.db is rebuilt from the files), the highest session number given
 // out, and the machine list (machines.go).
 //
 // Samples go in chunks: one row per channel per read from the CNC, the raw
@@ -42,7 +42,7 @@ import (
 // arrived).
 type Store struct {
 	dir     string  // the session files
-	index   *sql.DB // deelook.db
+	index   *sql.DB // sdt-lab.db
 	minFree uint64  // sampling stops below this much free disk space (0: never)
 
 	mu      sync.Mutex
@@ -57,8 +57,8 @@ type Store struct {
 	oldSynced   time.Time
 }
 
-// indexName is deelook's own database in the data folder.
-const indexName = "deelook.db"
+// indexName is sdt-lab's own database in the data folder.
+const indexName = "sdt-lab.db"
 
 const indexSchema = `
 CREATE TABLE IF NOT EXISTS sessions (    -- a copy of each session file's row, and the file
@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS sessions (    -- a copy of each session file's row, a
 	modified     TEXT NOT NULL DEFAULT ''    -- modification time, to see it changed
 );
 CREATE TABLE IF NOT EXISTS machines (    -- machines.go
-	id       TEXT PRIMARY KEY,               -- hub machine_id, or L1, L2... for machines added in deelook
+	id       TEXT PRIMARY KEY,               -- hub machine_id, or L1, L2... for machines added in sdt-lab
 	source   TEXT NOT NULL,                  -- hub | local
 	name     TEXT NOT NULL,
 	host     TEXT NOT NULL,
@@ -127,9 +127,9 @@ CREATE INDEX IF NOT EXISTS events_time ON events(time_us);
 
 var sessionFile = regexp.MustCompile(`_s(\d+)\.db$`)
 
-// OpenStore opens the data folder dataDir: deelook.db and the sessions
+// OpenStore opens the data folder dataDir: sdt-lab.db and the sessions
 // folder, creating them if needed, and brings the session list in step
-// with the files. legacy names the single database an older deelook kept
+// with the files. legacy names the single database an older sdt-lab kept
 // every session in ("" or a missing file: none): its sessions are moved to
 // files of their own and, once each is checked, the old database is removed.
 func OpenStore(dataDir, legacy string) (*Store, error) {
@@ -306,7 +306,7 @@ func (s *Store) reconcile() error {
 	return nil
 }
 
-// list writes a session's entry in deelook.db.
+// list writes a session's entry in sdt-lab.db.
 func (s *Store) list(info SessionInfo, file string, size int64, modified string) error {
 	c, _ := json.Marshal(info.Config)
 	n, _ := json.Marshal(info.Samples)
@@ -366,8 +366,8 @@ func dsn(path string, write bool) string {
 	return "file:" + p + "?mode=ro&_pragma=busy_timeout(5000)"
 }
 
-// Close closes the files still being written (deelook stops sampling
-// before, so normally none) and deelook.db.
+// Close closes the files still being written (sdt-lab stops sampling
+// before, so normally none) and sdt-lab.db.
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -417,7 +417,7 @@ func (s *Store) lowDisk() error {
 		return nil
 	}
 	return fmt.Errorf("disk almost full: %s free where the sessions are kept, minimum %s (minfree in %s)",
-		formatSize(free), formatSize(s.minFree), "deelook.toml")
+		formatSize(free), formatSize(s.minFree), "sdt-lab.toml")
 }
 
 // fileSize is a session file's size with its write-ahead log.
@@ -450,7 +450,7 @@ func safeName(name string) string {
 	return b.String()
 }
 
-// stamp is how deelook keeps a moment in its databases: UTC, RFC 3339 to
+// stamp is how sdt-lab keeps a moment in its databases: UTC, RFC 3339 to
 // 100 ns ("2026-10-14T08:06:01.6065281Z"). Files of earlier builds hold
 // local time with its offset, which reads the same. Only file names use
 // local time, for people.
@@ -710,7 +710,7 @@ func (s *Store) withDB(id int64, fn func(db *sql.DB) error) error {
 }
 
 // maxLocalSessionID is the highest n of the machine ids L<n> (machines
-// added in deelook) that recorded sessions keep, 0 if none.
+// added in sdt-lab) that recorded sessions keep, 0 if none.
 func (s *Store) maxLocalSessionID() (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

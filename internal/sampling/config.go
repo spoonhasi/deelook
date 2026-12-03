@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"deelook/internal/focas"
+	"sdt-lab/internal/focas"
 )
 
 // Config is what a session samples and how. Two families of calls:
@@ -238,8 +238,9 @@ func (c *Config) points() int32 {
 // endPad is how many points more than asked an extended sampling with a
 // number of points asks the CNC for. When such a sampling ends, the CNC
 // returns the last few points of the PMC and CNC information channels as
-// 0 whatever the signals were (measured on a 30i-B and NC Guide 0i-F: 4
-// PMC points, 8 N number points). The padding takes those: it is read
+// 0 whatever the signals were (measured on the 31i bench, a 30i-B, and NC
+// Guide 0i-F: 4 PMC points, 8 N number points; at 1 ms the servo channel's
+// last 4 too, at 0.25 ms none or 2). The padding takes those: it is read
 // but not kept.
 const endPad = 16
 
@@ -271,9 +272,9 @@ func keep(have int64, n int32, limit int64) int32 {
 	return int32(max(0, min(int64(n), limit-have)))
 }
 
-// mark is a trigger read at point at (from the first sample) as kept when
-// only limit points are (0: all): within them it stays; in the padding
-// only the end (STSM) does, at the last point kept.
+// mark is a trigger at point at (from the first sample: the first point at
+// the new state) as kept when only limit points are (0: all): within them
+// it stays; in the padding only the end (STSM) does, at the last point kept.
 func mark(bits uint16, at, limit int64) (uint16, int64) {
 	if limit > 0 && at >= limit {
 		return bits & focas.TrgEnded, limit - 1

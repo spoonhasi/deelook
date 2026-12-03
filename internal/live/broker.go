@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"deelook/internal/hub"
-	"deelook/internal/screens"
+	"sdt-lab/internal/hub"
+	"sdt-lab/internal/screens"
 )
 
 // Snapshot is what the browser receives on every poll.

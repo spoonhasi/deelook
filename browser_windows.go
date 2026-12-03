@@ -9,7 +9,7 @@ import (
 
 // openBrowser shows url in the default browser the way Explorer opens a
 // link, through the shell, without starting another program to do it
-// (rundll32 url.dll,FileProtocolHandler, the usual way, gets deelook taken
+// (rundll32 url.dll,FileProtocolHandler, the usual way, gets sdt-lab taken
 // for malware by antivirus heuristics).
 func openBrowser(url string) {
 	go func() {

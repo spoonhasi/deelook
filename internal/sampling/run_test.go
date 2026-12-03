@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"deelook/internal/focas"
+	"sdt-lab/internal/focas"
 )
 
 // claim sets the channels first and clears only when that took: a refusal

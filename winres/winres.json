@@ -3,10 +3,10 @@
     "#1": {
       "0409": {
         "identity": {
-          "name": "deelook",
+          "name": "sdt-lab",
           "version": ""
         },
-        "description": "deelook: CNC HMI screens and FANUC sampling in a web browser",
+        "description": "sdt-lab: CNC HMI screens and FANUC sampling in a web browser",
         "minimum-os": "win10",
         "execution-level": "as invoker",
         "ui-access": false,
@@ -33,16 +33,16 @@
         },
         "info": {
           "0409": {
-            "Comments": "https://github.com/spoonhasi/deelook",
+            "Comments": "https://github.com/spoonhasi/sdt-lab",
             "CompanyName": "spoonhasi",
-            "FileDescription": "deelook: CNC HMI screens and FANUC sampling in a web browser",
+            "FileDescription": "sdt-lab: CNC HMI screens and FANUC sampling in a web browser",
             "FileVersion": "",
-            "InternalName": "deelook",
+            "InternalName": "sdt-lab",
             "LegalCopyright": "Copyright (c) 2026 spoonhasi, MIT License",
             "LegalTrademarks": "",
-            "OriginalFilename": "deelook.exe",
+            "OriginalFilename": "sdt-lab.exe",
             "PrivateBuild": "",
-            "ProductName": "deelook",
+            "ProductName": "sdt-lab",
             "ProductVersion": "",
             "SpecialBuild": ""
           }

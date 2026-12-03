@@ -1,21 +1,19 @@
 #!/usr/bin/env bash
-# Publishes a version of deelook for Linux PCs: builds the package, adds it
-# to the apt repository (the gh-pages branch, which GitHub Pages serves at
-# https://spoonhasi.github.io/deelook/), tags the commit v<version> and
-# pushes main, gh-pages and the tag together. PCs with deelook installed
-# then get it with apt update && apt upgrade.
+# Publishes a version of sdt-lab on GitHub Releases: builds every target
+# (build.sh), packs each one (Windows .zip, Linux .tar.gz) with only what
+# may be handed out (no FANUC library, no settings in use), checks the
+# executables for private strings, tags the commit v<version>, pushes main
+# and the tag, and makes the release with the archives.
 #
-#   ./release.sh 0.1.1     VERSION becomes 0.1.1 (committed), then publish
+#   ./release.sh 0.2.0     VERSION becomes 0.2.0 (committed), then publish
 #   ./release.sh           publish the version in VERSION
-#   ./release.sh -n 0.1.1  try it: everything but the commits and the push,
-#                          the repository built in dist/apt-try
+#   ./release.sh -n 0.2.0  try it: build and pack into dist/, nothing
+#                          committed, pushed or published
 #
-# Runs on the PC with the apt signing key (packaging/linux/apt-repo.sh), from
-# Git Bash with WSL on Windows (DEELOOK_WSL names the distribution), and
-# needs what build.sh needs. A list of strings that must never be published
-# (one per line, kept outside the repository) is checked against the
-# program when it is there: DEELOOK_FORBIDDEN, by default
-# ~/.deelook-apt/forbidden.txt.
+# Needs what build.sh needs, and gh signed in to GitHub. A list of strings
+# that must never be published (one per line, kept outside the repository)
+# is checked against what goes into the archives when it is there:
+# SDT_LAB_FORBIDDEN, by default ~/.sdt-lab/forbidden.txt.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -32,28 +30,15 @@ fi
 want=${1:-}
 [ -z "$want" ] || [[ $want =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "version $want: want x.y.z"
 
-# on Windows the apt tools are in WSL
-run_linux() { # script and its arguments, all paths
-  if command -v wsl.exe >/dev/null && [ "$(uname -o 2>/dev/null)" = Msys ]; then
-    local args=() a
-    for a in "$@"; do
-      a=$(cd "$(dirname "$a")" && pwd -W)/$(basename "$a")
-      args+=("/mnt/$(echo "${a:0:1}" | tr A-Z a-z)${a:2}")
-    done
-    MSYS_NO_PATHCONV=1 wsl.exe -d "${DEELOOK_WSL:-Ubuntu-24.04}" -- bash "${args[@]}"
-  else
-    bash "$@"
-  fi
-}
-
 # a release is of main as pushed, plus at most the version change
 [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "not on main"
 if [ -n "$(git status --porcelain)" ]; then
   $dry || die "uncommitted changes: commit them first"
   echo "release: uncommitted changes (trying only)"
 fi
-git fetch -q origin main gh-pages
+git fetch -q origin main
 git merge-base --is-ancestor origin/main HEAD || die "origin/main has commits this main has not: pull first"
+$dry || gh auth status >/dev/null 2>&1 || die "gh is not signed in (gh auth login)"
 
 old=$(tr -d ' \r\n' <VERSION)
 if [ -n "$want" ] && [ "$want" != "$old" ]; then
@@ -61,80 +46,78 @@ if [ -n "$want" ] && [ "$want" != "$old" ]; then
   if $dry; then
     trap 'printf "%s\n" "$old" >VERSION' EXIT
   else
-    git commit -q -m "deelook $want" -- VERSION
+    git commit -q -m "sdt-lab $want" -- VERSION
   fi
 fi
 version=$(tr -d ' \r\n' <VERSION)
 tag=v$version
-deb=deelook_${version}_i386.deb
-
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null || git ls-remote --exit-code -q --tags origin "$tag"; then
   die "$tag exists: give a new version"
 fi
 
-# the apt repository: gh-pages checked out in dist/apt
-pages=dist/apt
-if [ ! -e "$pages/.git" ]; then
-  git worktree add -q "$pages" gh-pages
-fi
-[ -z "$(git -C "$pages" status --porcelain)" ] || die "$pages has uncommitted changes"
-git -C "$pages" merge -q --ff-only origin/gh-pages
-pool=$pages/pool/main/d/deelook
-newest=$(find "$pool" -name 'deelook_*_i386.deb' 2>/dev/null | sed 's|.*/deelook_||; s|_i386\.deb$||' | sort -V | tail -1)
-if [ -n "$newest" ]; then
-  if [ "$newest" = "$version" ] || [ "$(printf '%s\n%s\n' "$newest" "$version" | sort -V | tail -1)" != "$version" ]; then
-    die "$version is not newer than $newest, the newest in the repository"
-  fi
-fi
+./build.sh
 
-./package-deb.sh
-
-# nothing that must stay private (apt-repo.sh refuses FANUC's libraries)
-forbidden=${DEELOOK_FORBIDDEN:-$HOME/.deelook-apt/forbidden.txt}
-if [ -s "$forbidden" ]; then
-  if grep -aqF -f <(grep -v '^[[:space:]]*$' "$forbidden") bin/deelook-linux-386/deelook deelook.example.toml; then
-    die "the package would hold a string from $forbidden"
+# each archive holds one folder: the executable, a settings file with the
+# defaults, the licenses. Never the bin/ folder itself: it may hold FANUC's
+# library, settings with real addresses, data.
+forbidden=${SDT_LAB_FORBIDDEN:-$HOME/.sdt-lab/forbidden.txt}
+[ -s "$forbidden" ] || echo "release: no $forbidden, the executables are not checked for private strings"
+rm -rf dist/release
+mkdir -p dist/release
+archives=()
+for target in windows-amd64 linux-386 linux-arm; do
+  exe=sdt-lab
+  [ "$target" = windows-amd64 ] && exe=sdt-lab.exe
+  name=sdt-lab-$version-$target
+  dir=dist/release/$name
+  mkdir -p "$dir"
+  cp "bin/sdt-lab-$target/$exe" LICENSE THIRD_PARTY_NOTICES.md "$dir/"
+  cp sdt-lab.example.toml "$dir/sdt-lab.toml"
+  if [ -s "$forbidden" ] && grep -aqF -f <(grep -v '^[[:space:]]*$' "$forbidden") "$dir"/*; then
+    die "$dir holds a string from $forbidden"
   fi
-else
-  echo "release: no $forbidden, the program is not checked for private strings"
-fi
+  if [ "$target" = windows-amd64 ]; then
+    if command -v zip >/dev/null; then
+      (cd dist/release && zip -qr "../$name.zip" "$name")
+    elif [ -x /c/Windows/System32/tar.exe ]; then
+      /c/Windows/System32/tar.exe -a -cf "dist/$name.zip" -C dist/release "$name"
+    else
+      die "no zip (nor Windows tar) to pack $name"
+    fi
+    archives+=("dist/$name.zip")
+  else
+    # the executable 0755, the rest 0644 (Windows has no mode bits to keep)
+    common=(-C dist/release --owner=0 --group=0 --numeric-owner)
+    rm -f "dist/$name.tar"
+    tar "${common[@]}" --mode=a+rX,u+w,go-w --exclude="$name/$exe" -cf "dist/$name.tar" "$name"
+    tar "${common[@]}" --mode=0755 -rf "dist/$name.tar" "$name/$exe"
+    gzip -9nf "dist/$name.tar"
+    archives+=("dist/$name.tar.gz")
+  fi
+done
+rm -rf dist/release
+ls -l "${archives[@]}"
 
 if $dry; then
-  rm -rf dist/apt-try
-  mkdir -p dist/apt-try
-  (cd "$pages" && tar --exclude=.git -cf - .) | (cd dist/apt-try && tar -xf -)
-  pages=dist/apt-try
-  pool=$pages/pool/main/d/deelook
-fi
-mkdir -p "$pool"
-cp "dist/$deb" "$pool/"
-run_linux packaging/linux/apt-repo.sh "$pages"
-
-if $dry; then
-  echo "release: tried $version: the repository would be $pages (nothing committed or pushed)"
+  echo "release: tried $version (nothing committed, pushed or published)"
   exit 0
 fi
 
-git -C "$pages" add -A
-git -C "$pages" commit -q -m "deelook $version"
-git tag -a "$tag" -m "deelook $version"
-if ! git push -q --atomic origin main gh-pages "refs/tags/$tag"; then
-  # nothing went out: as before, but for the version commit, to run again
-  git tag -d "$tag" >/dev/null
-  git -C "$pages" reset -q --hard origin/gh-pages
+git tag -a "$tag" -m "sdt-lab $version"
+if ! git push -q --atomic origin main "refs/tags/$tag"; then
+  git tag -d "$tag" >/dev/null # nothing went out: run again after fixing
   die "push failed"
 fi
-echo "release: $version pushed ($tag); waiting for GitHub Pages"
+notes="sdt-lab $version
 
-# done when Pages serves the new Release
-url=https://spoonhasi.github.io/deelook/dists/stable/InRelease
-sum=$(sha256sum "$pages/dists/stable/InRelease" | cut -d' ' -f1)
-for i in $(seq 1 60); do
-  if [ "$(curl -fs "$url?release=$version-$i" | sha256sum | cut -d' ' -f1)" = "$sum" ]; then
-    echo "release: deelook $version is on https://spoonhasi.github.io/deelook/ (apt update && apt upgrade)"
-    exit 0
-  fi
-  sleep 5
-done
-echo "release: Pages does not serve it yet after 5 minutes: see the repository's Actions (pages build)" >&2
-exit 1
+- Windows (64비트): \`sdt-lab-$version-windows-amd64.zip\`을 풀고 \`sdt-lab.exe\`를 실행합니다(알림 영역 아이콘).
+- Linux x86 (32비트, 64비트 Linux에서도 됨): \`sdt-lab-$version-linux-386.tar.gz\`를 풀고 \`./sdt-lab\`을 실행합니다.
+- Linux ARM (32비트): \`sdt-lab-$version-linux-arm.tar.gz\` (빌드만 하고 기기에서 시험하지 않음).
+
+FANUC의 FOCAS2 라이브러리는 들어 있지 않습니다. 구해서 실행 파일 옆에 두거나 시계열 수집 화면에서 올립니다
+([fwlib/README.md](https://github.com/spoonhasi/sdt-lab/blob/$tag/fwlib/README.md)).
+사용법은 [README](https://github.com/spoonhasi/sdt-lab/blob/$tag/README.md)와 실행 중인 sdt-lab의 \`/help\`에 있습니다."
+if ! gh release create "$tag" "${archives[@]}" --verify-tag --title "sdt-lab $version" --notes "$notes"; then
+  die "$tag is pushed but the release was not made: run gh release create $tag ${archives[*]} --verify-tag --title \"sdt-lab $version\""
+fi
+echo "release: sdt-lab $version is on $(gh release view "$tag" --json url --jq .url)"

@@ -32,7 +32,7 @@ func TestNormalizeHub(t *testing.T) {
 // [lamps] table, Windows line ends) stays as it was.
 func TestSetSetting(t *testing.T) {
 	path := filepath.Join(t.TempDir(), settingsName)
-	orig := "# deelook settings\r\n# the hub\r\nhub = \"http://127.0.0.1:8080\"\r\nlisten = \":8090\"\r\n\r\n[lamps]\r\n1 = \"ncguide\"\r\n"
+	orig := "# sdt-lab settings\r\n# the hub\r\nhub = \"http://127.0.0.1:8080\"\r\nlisten = \":8181\"\r\n\r\n[lamps]\r\n1 = \"ncguide\"\r\n"
 	if err := os.WriteFile(path, []byte(orig), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -44,14 +44,14 @@ func TestSetSetting(t *testing.T) {
 		t.Errorf("got\n%q\nwant\n%q", b, want)
 	}
 	// no hub line yet: one goes in before the first table
-	if err := os.WriteFile(path, []byte("listen = \":8090\"\n\n[lamps]\n1 = \"ncguide\"\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("listen = \":8181\"\n\n[lamps]\n1 = \"ncguide\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := setSetting(path, "hub", "http://192.0.2.10:8080"); err != nil {
 		t.Fatal(err)
 	}
 	b, _ = os.ReadFile(path)
-	if want := "listen = \":8090\"\n\nhub = \"http://192.0.2.10:8080\"\n[lamps]\n1 = \"ncguide\"\n"; string(b) != want {
+	if want := "listen = \":8181\"\n\nhub = \"http://192.0.2.10:8080\"\n[lamps]\n1 = \"ncguide\"\n"; string(b) != want {
 		t.Errorf("got\n%q\nwant\n%q", b, want)
 	}
 	// and the file still reads as settings, with the new value
